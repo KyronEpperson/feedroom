@@ -87,6 +87,8 @@
   body.shownums .tile .num{opacity:1}
   .tile .badge{position:absolute;left:6px;bottom:6px;font-size:10px;font-weight:700;letter-spacing:.5px;
     color:#fff;background:var(--accent);border-radius:4px;padding:2px 6px}
+  .tile .kind{position:absolute;top:8px;right:8px;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7));font-size:15px;line-height:1}
+  .tile:hover .kind{opacity:0}
   .tile.ghost-src{opacity:.25}
   .ghost{position:fixed;z-index:100;pointer-events:none;box-shadow:0 12px 40px rgba(0,0,0,.6);
     transform:scale(1.05);border-radius:4px;overflow:hidden}
@@ -147,6 +149,7 @@
     <button class="tb" id="numsBtn" title="Show post order numbers">#</button>
     <button class="tb" id="themeBtn" title="Light / dark mode">Light</button>
     <button class="tb" id="clearBtn" title="Remove all photos">Clear</button>
+    <button class="tb" id="importBtn" title="Import your current Instagram grid">Import IG</button>
     <button class="tb primary" id="addBtn">+ Add photos</button>
   </div>
 
@@ -207,6 +210,29 @@
     </div>
   </div>
 </div>
+
+<!-- import from instagram -->
+<div class="modal" id="importModal">
+  <div class="sheet small">
+    <h3>Import your current profile</h3>
+    <div class="muted" style="font-size:13px;line-height:1.5">
+      Uses Instagram's official data download, so nothing logs in for you.<br>
+      1. Instagram app or site → <b>Accounts Center → Your information and permissions → Download your information</b><br>
+      2. Pick your account, choose <b>Some of your information</b>: <b>Content</b> (posts, reels) and <b>Personal information</b>. Followers is optional<br>
+      3. Format: <b>JSON</b>, Media quality: <b>Medium</b> or higher, Date range: <b>All time</b><br>
+      4. When Instagram emails you, download the zip, then pick it below (or unzip it and pick the folder)
+    </div>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+      <button class="tb primary" id="impZipBtn">Choose zip file(s)</button>
+      <button class="tb" id="impDirBtn">Choose unzipped folder</button>
+    </div>
+    <label class="muted" style="margin-top:8px"><input type="checkbox" id="impProfile" checked style="width:auto"> Also fill in username, name, bio, link and profile photo</label>
+    <div id="impStatus" class="muted" style="margin-top:8px;white-space:pre-wrap"></div>
+    <div style="display:flex;margin-top:12px"><button class="tb" id="impClose" style="margin-left:auto">Close</button></div>
+  </div>
+</div>
+<input type="file" id="impZipIn" accept=".zip,application/zip" multiple hidden>
+<input type="file" id="impDirIn" webkitdirectory multiple hidden>
 
 <!-- edit profile -->
 <div class="modal" id="profileModal">
@@ -314,7 +340,7 @@
     posts.forEach((p,i) => {
       const t = document.createElement('div'); t.className='tile'; t.dataset.id=p.id;
       if(drag && drag.id===p.id) t.classList.add('ghost-src');
-      t.innerHTML = `<img alt="" draggable="false"><span class="num">${i+1}</span>${p.posted?'':'<span class="badge">PLANNED</span>'}<button class="x" title="Remove">×</button>`;
+      t.innerHTML = `<img alt="" draggable="false"><span class="num">${i+1}</span>${p.posted?'':'<span class="badge">PLANNED</span>'}${p.video?'<span class="kind">▶</span>':p.multi?'<span class="kind">❐</span>':''}<button class="x" title="Remove">×</button>`;
       const img = t.querySelector('img'); img.src = urlFor(p.id, p.blob);
       img.style.objectPosition = `${p.px??50}% ${p.py??50}%`;
       t.querySelector('.x').addEventListener('pointerdown', e=>e.stopPropagation());
@@ -465,7 +491,7 @@
     document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.ar===settings.ar));
     document.documentElement.style.setProperty('--ar', settings.ar);
   }
-  document.addEventListener('keydown', e => { if(e.key==='Escape'){ if($('#postModal').classList.contains('open')) closePost(); $('#profileModal').classList.remove('open'); } });
+  document.addEventListener('keydown', e => { if(e.key==='Escape'){ if($('#postModal').classList.contains('open')) closePost(); $('#profileModal').classList.remove('open'); $('#importModal').classList.remove('open'); } });
 
   // ---------- drop files anywhere ----------
   let dragDepth = 0;
@@ -475,6 +501,177 @@
   window.addEventListener('dragleave', e => { if(!hasFiles(e)) return; if(--dragDepth<=0){ dragDepth=0; document.body.classList.remove('dragging-files'); } });
   window.addEventListener('drop', e => { if(!hasFiles(e)) return; e.preventDefault(); dragDepth=0; document.body.classList.remove('dragging-files'); addFiles(e.dataTransfer.files); });
   window.addEventListener('paste', e => { const f=[...(e.clipboardData?.files||[])]; if(f.length) addFiles(f); });
+
+  // ---------- import from Instagram data download ----------
+  // Minimal zip reader (stored + deflate, zip64 aware) that reads lazily from File.slice
+  async function readZip(file){
+    const buf = async (a,b) => new DataView(await file.slice(a,b).arrayBuffer());
+    const tailLen = Math.min(file.size, 65557 + 20);
+    const tail = await buf(file.size - tailLen, file.size);
+    let eocd = -1;
+    for(let i = tail.byteLength - 22; i >= 0; i--) if(tail.getUint32(i,true) === 0x06054b50){ eocd = i; break; }
+    if(eocd < 0) throw new Error(file.name + ' is not a zip file');
+    let count = tail.getUint16(eocd+10,true), cdSize = tail.getUint32(eocd+12,true), cdOff = tail.getUint32(eocd+16,true);
+    if(cdOff === 0xFFFFFFFF || count === 0xFFFF){
+      const loc = eocd - 20;
+      if(loc >= 0 && tail.getUint32(loc,true) === 0x07064b50){
+        const z64off = Number(tail.getBigUint64(loc+8,true));
+        const z = await buf(z64off, z64off+56);
+        count = Number(z.getBigUint64(32,true)); cdSize = Number(z.getBigUint64(40,true)); cdOff = Number(z.getBigUint64(48,true));
+      }
+    }
+    const cd = await buf(cdOff, cdOff + cdSize);
+    const entries = new Map(); let p = 0;
+    const dec = new TextDecoder();
+    for(let n = 0; n < count && p < cd.byteLength; n++){
+      if(cd.getUint32(p,true) !== 0x02014b50) break;
+      const method = cd.getUint16(p+10,true);
+      let csize = cd.getUint32(p+20,true), usize = cd.getUint32(p+24,true);
+      const nl = cd.getUint16(p+28,true), xl = cd.getUint16(p+30,true), cl = cd.getUint16(p+32,true);
+      let off = cd.getUint32(p+42,true);
+      const name = dec.decode(new Uint8Array(cd.buffer, cd.byteOffset+p+46, nl));
+      let x = p + 46 + nl; const xe = x + xl;
+      while(x + 4 <= xe){
+        const id = cd.getUint16(x,true), sz = cd.getUint16(x+2,true); let q = x + 4;
+        if(id === 1){
+          if(usize === 0xFFFFFFFF){ usize = Number(cd.getBigUint64(q,true)); q += 8; }
+          if(csize === 0xFFFFFFFF){ csize = Number(cd.getBigUint64(q,true)); q += 8; }
+          if(off === 0xFFFFFFFF){ off = Number(cd.getBigUint64(q,true)); q += 8; }
+        }
+        x += 4 + sz;
+      }
+      if(!name.endsWith('/')) entries.set(name, { name, method, csize, off,
+        async blob(type){
+          const lh = await buf(off, off+30);
+          const start = off + 30 + lh.getUint16(26,true) + lh.getUint16(28,true);
+          const raw = file.slice(start, start + csize);
+          if(method === 0) return new Blob([raw], { type });
+          if(method !== 8) throw new Error('Unsupported compression in ' + name);
+          return new Blob([await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()], { type });
+        }});
+      p = xe + cl;
+    }
+    return entries;
+  }
+  const mimeOf = n => { const e = n.split('.').pop().toLowerCase();
+    return ({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',heic:'image/heic',gif:'image/gif',mp4:'video/mp4',mov:'video/quicktime',json:'application/json'})[e] || ''; };
+  // Instagram exports store UTF-8 text as latin-1 escapes; undo that
+  const fixText = s => { if(typeof s !== 'string') return ''; try{ return decodeURIComponent(escape(s)); }catch(e){ return s; } };
+
+  // Build a unified file index: path -> { blob(type) }
+  async function indexSources(fileList, isDir){
+    const idx = new Map();
+    if(isDir){
+      for(const f of fileList){ const path = (f.webkitRelativePath || f.name).replace(/\\/g,'/'); idx.set(path, { name:path, blob: async () => f }); }
+    } else {
+      for(const f of fileList){ const ents = await readZip(f); for(const [k,v] of ents) idx.set(k, v); }
+    }
+    return idx;
+  }
+  function findFile(idx, uri){
+    if(!uri) return null;
+    uri = uri.replace(/\\/g,'/').replace(/^\/+/,'');
+    if(idx.has(uri)) return idx.get(uri);
+    for(const [k,v] of idx) if(k.endsWith('/' + uri)) return v;
+    const base = uri.split('/').pop();
+    for(const [k,v] of idx) if(k.split('/').pop() === base) return v;
+    return null;
+  }
+  const readJSON = async ent => JSON.parse(await (await ent.blob('application/json')).text());
+  const firstArray = j => Array.isArray(j) ? j : (Object.values(j||{}).find(Array.isArray) || []);
+
+  function videoFrame(blob){
+    return new Promise(res => {
+      const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto';
+      const url = URL.createObjectURL(blob); let done = false;
+      const finish = b => { if(done) return; done = true; URL.revokeObjectURL(url); res(b); };
+      v.onloadeddata = () => { v.currentTime = Math.min(0.5, (v.duration||1)/4); };
+      v.onseeked = () => { const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+        c.getContext('2d').drawImage(v,0,0); c.toBlob(b => finish(b), 'image/jpeg', 0.85); };
+      v.onerror = () => finish(null); setTimeout(() => finish(null), 8000);
+      v.src = url;
+    });
+  }
+
+  async function importExport(fileList, isDir){
+    const status = $('#impStatus'); const say = s => status.textContent = s;
+    try{
+      say('Reading export…');
+      const idx = await indexSources(fileList, isDir);
+      const jsonPaths = [...idx.keys()].filter(k => k.endsWith('.json'));
+      const postFiles = jsonPaths.filter(k => /(^|\/)posts_\d+\.json$/.test(k));
+      const reelFiles = jsonPaths.filter(k => /(^|\/)reels\.json$/.test(k));
+      if(!postFiles.length && !reelFiles.length){
+        say('No posts found in that export. Make sure you chose JSON format and included "Content" (posts).'); return;
+      }
+      // collect posts
+      const items = [];
+      for(const f of [...postFiles, ...reelFiles]){
+        for(const it of firstArray(await readJSON(idx.get(f)))){
+          const media = Array.isArray(it.media) ? it.media : (it.uri ? [it] : []);
+          if(!media.length) continue;
+          const m = media[0];
+          items.push({ uri:m.uri, ts: it.creation_timestamp || m.creation_timestamp || 0,
+            caption: fixText(it.title || m.title || ''), count: media.length, reel: f.endsWith('reels.json') });
+        }
+      }
+      // de-dupe (a reel can be listed in both files) and skip ones already imported
+      const have = new Set(posts.map(p => p.srcUri).filter(Boolean));
+      const seen = new Set();
+      const todo = items.filter(i => i.uri && !seen.has(i.uri) && !have.has(i.uri) && seen.add(i.uri))
+                        .sort((a,b) => b.ts - a.ts);
+      const imported = []; let missing = 0;
+      for(let n = 0; n < todo.length; n++){
+        const it = todo[n]; say(`Importing post ${n+1} of ${todo.length}…`);
+        const ent = findFile(idx, it.uri); if(!ent){ missing++; continue; }
+        const type = mimeOf(it.uri); let blob = await ent.blob(type);
+        const isVideo = type.startsWith('video/');
+        if(isVideo){ blob = await videoFrame(blob); if(!blob){ missing++; continue; } }
+        imported.push({ id:uid(), blob, name:it.uri.split('/').pop(), caption:it.caption, posted:true,
+          px:50, py:50, added:it.ts*1000, srcUri:it.uri, video:isVideo, multi:it.count > 1 });
+      }
+      // existing posts are already sorted; keep planned ones on top, then everything posted by date
+      const planned = posts.filter(p => !p.posted), postedOld = posts.filter(p => p.posted);
+      const postedAll = [...postedOld, ...imported].sort((a,b) => (b.added||0) - (a.added||0));
+      posts = [...planned, ...postedAll];
+      for(const p of imported) await putPost(p);
+      await saveOrder();
+
+      let profMsg = '';
+      if($('#impProfile').checked){
+        for(const f of jsonPaths.filter(k => /personal_information\.json$/.test(k))){
+          const j = await readJSON(idx.get(f)); const u = (j.profile_user||[])[0]; if(!u) continue;
+          const sm = u.string_map_data || {}; const g = k => fixText(sm[k]?.value || '');
+          if(g('Username')) profile.username = g('Username');
+          if(g('Name')) profile.name = g('Name');
+          if(g('Bio')) profile.bio = g('Bio');
+          if(g('Website')) profile.link = g('Website').replace(/^https?:\/\//,'');
+          const pic = u.media_map_data?.['Profile Photo']?.uri;
+          const ent = pic && findFile(idx, pic);
+          if(ent){ avatarBlob = await ent.blob(mimeOf(pic) || 'image/jpeg');
+            if(urls.has('avatar')){ URL.revokeObjectURL(urls.get('avatar')); urls.delete('avatar'); }
+            await kvSet('avatar', avatarBlob); }
+          profMsg = '\nProfile details filled in.';
+        }
+        const followerFiles = jsonPaths.filter(k => /(^|\/)followers_\d+\.json$/.test(k));
+        if(followerFiles.length){ let c = 0; for(const f of followerFiles) c += firstArray(await readJSON(idx.get(f))).length; profile.followers = c.toLocaleString(); }
+        const fol = jsonPaths.find(k => /(^|\/)following\.json$/.test(k));
+        if(fol) profile.following = firstArray(await readJSON(idx.get(fol))).length.toLocaleString();
+        await saveProfileData();
+      }
+      renderProfile(); renderGrid();
+      say(`Done: imported ${imported.length} post${imported.length===1?'':'s'}` +
+          (items.length - todo.length ? `, skipped ${items.length - todo.length} already here` : '') +
+          (missing ? `, ${missing} missing media` : '') + '.' + profMsg);
+      toast(`Imported ${imported.length} posts`);
+    }catch(e){ console.error(e); say('Import failed: ' + e.message); }
+  }
+  $('#importBtn').onclick = () => { $('#impStatus').textContent=''; $('#importModal').classList.add('open'); };
+  $('#impClose').onclick = () => $('#importModal').classList.remove('open');
+  $('#impZipBtn').onclick = () => $('#impZipIn').click();
+  $('#impDirBtn').onclick = () => $('#impDirIn').click();
+  $('#impZipIn').onchange = e => { const f=[...e.target.files]; e.target.value=''; if(f.length) importExport(f, false); };
+  $('#impDirIn').onchange = e => { const f=[...e.target.files]; e.target.value=''; if(f.length) importExport(f, true); };
 
   // ---------- boot ----------
   (async () => {
