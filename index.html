@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feedroom · feed planner</title>
+<style>
+  :root{
+    --bg:#000; --fg:#f5f5f5; --muted:#a8a8a8; --line:#262626; --card:#121212;
+    --btn:#363636; --btn-h:#262626; --accent:#0095f6; --danger:#ed4956;
+  }
+  .light{
+    --bg:#fff; --fg:#000; --muted:#737373; --line:#dbdbdb; --card:#fafafa;
+    --btn:#efefef; --btn-h:#dbdbdb;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--fg);
+    font:14px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  button{font:inherit;color:inherit;cursor:pointer}
+  input,textarea{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);
+    border-radius:8px;padding:8px 10px;width:100%}
+  .app{max-width:935px;margin:0 auto;padding:0 0 60px}
+
+  /* toolbar (not part of the replica) */
+  .toolbar{position:sticky;top:0;z-index:20;display:flex;gap:8px;align-items:center;
+    flex-wrap:wrap;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+  .toolbar .brand{font-weight:700;letter-spacing:.3px;margin-right:auto}
+  .toolbar .brand span{color:var(--muted);font-weight:400;margin-left:6px}
+  .tb{background:var(--btn);border:0;border-radius:8px;padding:7px 12px;font-weight:600}
+  .tb:hover{background:var(--btn-h)}
+  .tb.primary{background:var(--accent);color:#fff}
+  .tb.primary:hover{filter:brightness(1.1)}
+  .seg{display:flex;background:var(--btn);border-radius:8px;overflow:hidden}
+  .seg button{border:0;background:transparent;padding:7px 10px;font-weight:600;color:var(--muted)}
+  .seg button.on{background:var(--btn-h);color:var(--fg)}
+
+  /* profile header */
+  header.profile{display:flex;gap:28px;padding:30px 20px 24px;align-items:flex-start}
+  .avatar-wrap{flex:0 0 auto;width:150px;display:flex;justify-content:center}
+  .avatar{width:150px;height:150px;border-radius:50%;background:#333 center/cover no-repeat;
+    border:0;padding:0;position:relative;overflow:hidden}
+  .avatar .hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    background:rgba(0,0,0,.45);color:#fff;font-size:12px;font-weight:600;opacity:0;transition:.15s}
+  .avatar:hover .hint{opacity:1}
+  .info{flex:1;min-width:0}
+  .row1{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .username{font-size:20px;font-weight:400;margin-right:12px}
+  .pbtn{background:var(--btn);border:0;border-radius:8px;padding:7px 16px;font-weight:600}
+  .pbtn:hover{background:var(--btn-h)}
+  .stats{display:flex;gap:40px;margin-bottom:14px;font-size:16px}
+  .stats b{font-weight:600}
+  .name{font-weight:600}
+  .category{color:var(--muted)}
+  .bio{white-space:pre-wrap;word-wrap:break-word}
+  .link{color:#e0f1ff;font-weight:600;text-decoration:none}
+  html.light .link{color:#00376b}
+  [data-edit]{cursor:text;border-radius:4px}
+  [data-edit]:hover{outline:1px dashed var(--muted);outline-offset:2px}
+  [data-edit]:empty::before{content:attr(data-ph);color:var(--muted)}
+
+  /* highlights */
+  .highlights{display:flex;gap:30px;padding:0 20px 34px 40px;overflow-x:auto}
+  .hl{display:flex;flex-direction:column;align-items:center;gap:8px;width:86px;flex:0 0 auto}
+  .hl .ring{width:86px;height:86px;border-radius:50%;border:1px solid var(--line);padding:3px}
+  .hl .ring div{width:100%;height:100%;border-radius:50%;background:var(--card) center/cover;
+    display:flex;align-items:center;justify-content:center;font-size:34px;color:var(--muted)}
+  .hl span{font-size:12px;font-weight:600;max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* tabs */
+  .tabs{display:flex;justify-content:center;gap:60px;border-top:1px solid var(--line)}
+  .tab{display:flex;gap:6px;align-items:center;height:52px;font-size:12px;font-weight:600;letter-spacing:1px;
+    color:var(--muted);border-top:1px solid transparent;margin-top:-1px}
+  .tab.on{color:var(--fg);border-top-color:var(--fg)}
+  .tab svg{width:12px;height:12px}
+
+  /* grid */
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+  .tile{position:relative;aspect-ratio:var(--ar,4/5);background:var(--card);overflow:hidden;
+    touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+  .tile img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+  .tile .x{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;border:0;
+    background:rgba(0,0,0,.65);color:#fff;font-size:16px;line-height:26px;padding:0;opacity:0;transition:.12s}
+  .tile:hover .x{opacity:1}
+  .tile .x:hover{background:var(--danger)}
+  .tile .num{position:absolute;left:6px;top:6px;font-size:11px;font-weight:700;color:#fff;
+    background:rgba(0,0,0,.55);border-radius:10px;padding:1px 7px;opacity:0;transition:.12s}
+  body.shownums .tile .num{opacity:1}
+  .tile .badge{position:absolute;left:6px;bottom:6px;font-size:10px;font-weight:700;letter-spacing:.5px;
+    color:#fff;background:var(--accent);border-radius:4px;padding:2px 6px}
+  .tile.ghost-src{opacity:.25}
+  .ghost{position:fixed;z-index:100;pointer-events:none;box-shadow:0 12px 40px rgba(0,0,0,.6);
+    transform:scale(1.05);border-radius:4px;overflow:hidden}
+  .ghost img{width:100%;height:100%;object-fit:cover;display:block}
+  .addtile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+    color:var(--muted);border:2px dashed var(--line);cursor:pointer;touch-action:auto}
+  .addtile:hover{color:var(--fg);border-color:var(--muted)}
+  .addtile .plus{font-size:40px;line-height:1}
+  .empty{padding:60px 20px;text-align:center;color:var(--muted)}
+
+  .drop-overlay{position:fixed;inset:0;z-index:200;background:rgba(0,149,246,.18);
+    border:4px dashed var(--accent);display:none;align-items:center;justify-content:center;
+    font-size:22px;font-weight:700;color:#fff;text-shadow:0 2px 8px #000}
+  body.dragging-files .drop-overlay{display:flex}
+
+  /* modal */
+  .modal{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.75);display:none;
+    align-items:center;justify-content:center;padding:20px}
+  .modal.open{display:flex}
+  .sheet{background:var(--bg);border:1px solid var(--line);border-radius:12px;max-width:900px;width:100%;
+    max-height:90vh;display:flex;overflow:hidden}
+  .sheet .media{flex:1.3;background:#000;display:flex;align-items:center;justify-content:center;min-width:0;position:relative}
+  .crop{position:relative;width:min(100%,60vh*0.8);aspect-ratio:var(--ar,4/5);overflow:hidden;cursor:crosshair}
+  .crop img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+  .sheet .side{flex:1;padding:18px;display:flex;flex-direction:column;gap:12px;min-width:260px;overflow:auto}
+  .sheet h3{margin:0;font-size:16px}
+  .muted{color:var(--muted);font-size:12px}
+  .side .actions{display:flex;gap:8px;margin-top:auto}
+  .danger{background:transparent;border:1px solid var(--danger);color:var(--danger);border-radius:8px;padding:7px 12px;font-weight:600}
+  .form label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+  .form .two{display:flex;gap:8px}
+  .form .two>div{flex:1}
+  .sheet.small{max-width:440px;flex-direction:column;padding:20px;gap:6px}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--btn);color:var(--fg);
+    padding:10px 16px;border-radius:8px;font-weight:600;opacity:0;transition:.2s;pointer-events:none;z-index:400}
+  .toast.show{opacity:1}
+
+  @media (max-width:735px){
+    header.profile{gap:18px;padding:16px}
+    .avatar-wrap,.avatar{width:86px;height:86px}
+    .stats{gap:22px;font-size:14px}
+    .highlights{padding:0 16px 20px;gap:16px}
+    .hl,.hl .ring{width:64px}.hl .ring{height:64px}
+    .tabs{gap:40px}
+    .grid{gap:2px}
+    .sheet{flex-direction:column}
+    .toolbar .brand span{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="toolbar">
+    <div class="brand">Feedroom<span>feed planner</span></div>
+    <div class="seg" title="Grid crop">
+      <button data-ar="4/5" class="on">4:5</button><button data-ar="1/1">1:1</button>
+    </div>
+    <button class="tb" id="numsBtn" title="Show post order numbers">#</button>
+    <button class="tb" id="themeBtn" title="Light / dark mode">Light</button>
+    <button class="tb" id="clearBtn" title="Remove all photos">Clear</button>
+    <button class="tb primary" id="addBtn">+ Add photos</button>
+  </div>
+
+  <header class="profile">
+    <div class="avatar-wrap">
+      <button class="avatar" id="avatar" title="Change profile photo"><span class="hint">Change photo</span></button>
+    </div>
+    <div class="info">
+      <div class="row1">
+        <span class="username" data-edit="username" data-ph="username"></span>
+        <button class="pbtn" id="editProfileBtn">Edit profile</button>
+        <button class="pbtn">View archive</button>
+      </div>
+      <div class="stats">
+        <span><b id="postCount">0</b> posts</span>
+        <span><b data-edit="followers" data-ph="0"></b> followers</span>
+        <span><b data-edit="following" data-ph="0"></b> following</span>
+      </div>
+      <div class="name" data-edit="name" data-ph="Your Name"></div>
+      <div class="category" data-edit="category" data-ph="Category (optional)"></div>
+      <div class="bio" data-edit="bio" data-ph="Write your bio…"></div>
+      <a class="link" id="linkOut" target="_blank" rel="noopener"></a>
+    </div>
+  </header>
+
+  <div class="highlights" id="highlights"></div>
+
+  <div class="tabs">
+    <div class="tab on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>POSTS</div>
+    <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M10 9l5 3-5 3z"/></svg>REELS</div>
+    <div class="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>TAGGED</div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+</div>
+
+<input type="file" id="fileIn" accept="image/*" multiple hidden>
+<input type="file" id="avatarIn" accept="image/*" hidden>
+<input type="file" id="hlIn" accept="image/*" hidden>
+<div class="drop-overlay">Drop photos to add them to your grid</div>
+<div class="toast" id="toast"></div>
+
+<!-- post viewer -->
+<div class="modal" id="postModal">
+  <div class="sheet">
+    <div class="media"><div class="crop" id="crop"><img id="cropImg" alt=""></div></div>
+    <div class="side">
+      <h3>Planned post</h3>
+      <div class="muted">Click or drag on the photo to choose what part shows in the grid.</div>
+      <label class="muted">Caption (notes for yourself)</label>
+      <textarea id="captionIn" rows="5" placeholder="Write a caption…"></textarea>
+      <label class="muted"><input type="checkbox" id="postedIn" style="width:auto"> Already posted (hide the PLANNED badge)</label>
+      <div class="actions">
+        <button class="danger" id="delPostBtn">Remove from grid</button>
+        <button class="tb" id="resetPosBtn">Reset crop</button>
+        <button class="tb primary" id="closePostBtn" style="margin-left:auto">Done</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- edit profile -->
+<div class="modal" id="profileModal">
+  <div class="sheet small form">
+    <h3>Edit profile</h3>
+    <label>Username</label><input id="f_username">
+    <label>Name</label><input id="f_name">
+    <label>Category</label><input id="f_category">
+    <label>Bio</label><textarea id="f_bio" rows="4"></textarea>
+    <label>Link</label><input id="f_link" placeholder="linktr.ee/you">
+    <div class="two">
+      <div><label>Followers</label><input id="f_followers"></div>
+      <div><label>Following</label><input id="f_following"></div>
+    </div>
+    <label><input type="checkbox" id="f_highlights" style="width:auto"> Show highlights row</label>
+    <div class="actions" style="display:flex;gap:8px;margin-top:14px">
+      <button class="tb" id="cancelProfile">Cancel</button>
+      <button class="tb primary" id="saveProfile" style="margin-left:auto">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ---------- storage (IndexedDB, falls back to memory) ----------
+  let db = null;
+  const mem = { posts:new Map(), kv:new Map() };
+  function openDB(){
+    return new Promise(res => {
+      try{
+        const r = indexedDB.open('feedroom', 1);
+        r.onupgradeneeded = () => { const d=r.result; d.createObjectStore('posts',{keyPath:'id'}); d.createObjectStore('kv'); };
+        r.onsuccess = () => { db = r.result; res(); };
+        r.onerror = () => res();
+      }catch(e){ res(); }
+    });
+  }
+  function tx(store, mode, fn){
+    if(!db) return Promise.resolve(fn(null));
+    return new Promise((res,rej)=>{
+      const t = db.transaction(store, mode); const s = t.objectStore(store);
+      const out = fn(s); t.oncomplete = () => res(out ? out.result : undefined); t.onerror = () => rej(t.error);
+    });
+  }
+  const putPost = p => db ? tx('posts','readwrite',s=>s.put(p)) : (mem.posts.set(p.id,p), Promise.resolve());
+  const delPost = id => db ? tx('posts','readwrite',s=>s.delete(id)) : (mem.posts.delete(id), Promise.resolve());
+  const allPosts = () => db ? tx('posts','readonly',s=>s.getAll()) : Promise.resolve([...mem.posts.values()]);
+  const kvSet = (k,v) => db ? tx('kv','readwrite',s=>s.put(v,k)) : (mem.kv.set(k,v), Promise.resolve());
+  const kvGet = k => db ? tx('kv','readonly',s=>s.get(k)) : Promise.resolve(mem.kv.get(k));
+
+  // ---------- state ----------
+  let posts = [];            // display order, top-left first
+  let profile = { username:'yourusername', name:'', category:'', bio:'', link:'', followers:'0', following:'0', showHighlights:true };
+  let avatarBlob = null;
+  let highlights = [];       // {id, title, blob}
+  let settings = { ar:'4/5', light:false, nums:false };
+  const urls = new Map();
+  const urlFor = (key, blob) => { if(!urls.has(key)) urls.set(key, URL.createObjectURL(blob)); return urls.get(key); };
+  const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  const $ = s => document.querySelector(s);
+  const grid = $('#grid');
+
+  function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),1600); }
+  const saveOrder = () => kvSet('order', posts.map(p=>p.id));
+  const saveProfileData = () => kvSet('profile', profile);
+  const saveSettings = () => kvSet('settings', settings);
+  const saveHighlights = () => kvSet('highlights', highlights);
+
+  // ---------- rendering ----------
+  function renderProfile(){
+    document.querySelectorAll('[data-edit]').forEach(el => { if(document.activeElement!==el) el.textContent = profile[el.dataset.edit] || ''; });
+    const l = $('#linkOut'); l.textContent = profile.link || '';
+    l.href = profile.link ? (/^https?:/.test(profile.link) ? profile.link : 'https://'+profile.link) : '#';
+    $('#avatar').style.backgroundImage = avatarBlob ? `url(${urlFor('avatar',avatarBlob)})` : '';
+    $('#postCount').textContent = posts.length.toLocaleString();
+    renderHighlights();
+  }
+  function renderHighlights(){
+    const h = $('#highlights'); h.innerHTML='';
+    h.style.display = profile.showHighlights ? '' : 'none';
+    highlights.forEach(hl => {
+      const d = document.createElement('div'); d.className='hl';
+      d.innerHTML = `<div class="ring"><div style="background-image:url(${urlFor('hl'+hl.id,hl.blob)})"></div></div><span></span>`;
+      d.querySelector('span').textContent = hl.title;
+      d.title = 'Click to rename · right-click to remove';
+      d.onclick = () => { const t = prompt('Highlight name', hl.title); if(t!==null){ hl.title=t; saveHighlights(); renderHighlights(); } };
+      d.oncontextmenu = e => { e.preventDefault(); if(confirm(`Remove highlight "${hl.title}"?`)){ highlights=highlights.filter(x=>x!==hl); saveHighlights(); renderHighlights(); } };
+      h.appendChild(d);
+    });
+    const add = document.createElement('div'); add.className='hl';
+    add.innerHTML = `<div class="ring"><div>+</div></div><span>New</span>`;
+    add.onclick = () => $('#hlIn').click();
+    h.appendChild(add);
+  }
+  function renderGrid(){
+    grid.innerHTML = '';
+    document.documentElement.style.setProperty('--ar', settings.ar);
+    if(!posts.length){
+      const add = document.createElement('div'); add.className='addtile empty';
+      add.style.gridColumn='1 / -1';
+      add.innerHTML = `<div class="plus">+</div><div><b>Add photos</b> or drop them anywhere on the page</div><div class="muted">New photos go to the top-left, just like posting. Drag to rearrange.</div>`;
+      add.onclick = () => $('#fileIn').click();
+      grid.appendChild(add);
+    }
+    posts.forEach((p,i) => {
+      const t = document.createElement('div'); t.className='tile'; t.dataset.id=p.id;
+      if(drag && drag.id===p.id) t.classList.add('ghost-src');
+      t.innerHTML = `<img alt="" draggable="false"><span class="num">${i+1}</span>${p.posted?'':'<span class="badge">PLANNED</span>'}<button class="x" title="Remove">×</button>`;
+      const img = t.querySelector('img'); img.src = urlFor(p.id, p.blob);
+      img.style.objectPosition = `${p.px??50}% ${p.py??50}%`;
+      t.querySelector('.x').addEventListener('pointerdown', e=>e.stopPropagation());
+      t.querySelector('.x').onclick = e => { e.stopPropagation(); removePost(p.id); };
+      t.addEventListener('pointerdown', e => startDrag(e, p.id, t));
+      grid.appendChild(t);
+    });
+    $('#postCount').textContent = posts.length.toLocaleString();
+  }
+
+  // ---------- add / remove ----------
+  async function addFiles(files){
+    const imgs = [...files].filter(f => f.type.startsWith('image/'));
+    if(!imgs.length) return;
+    // newest uploads appear first, like a real profile; keep selection order among them
+    const fresh = imgs.map(f => ({ id:uid(), blob:f, name:f.name, caption:'', posted:false, px:50, py:50, added:Date.now() }));
+    posts = [...fresh, ...posts];
+    for(const p of fresh) await putPost(p);
+    await saveOrder(); renderGrid();
+    toast(`Added ${fresh.length} photo${fresh.length>1?'s':''}`);
+  }
+  async function removePost(id){
+    posts = posts.filter(p=>p.id!==id);
+    if(urls.has(id)){ URL.revokeObjectURL(urls.get(id)); urls.delete(id); }
+    await delPost(id); await saveOrder(); renderGrid();
+  }
+
+  // ---------- drag to reorder (mouse + touch) ----------
+  let drag = null;
+  function startDrag(e, id, tile){
+    if(e.button!==undefined && e.button!==0) return;
+    drag = { id, sx:e.clientX, sy:e.clientY, active:false, tile, moved:false };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp, { once:true });
+    window.addEventListener('pointercancel', onUp, { once:true });
+  }
+  function onMove(e){
+    if(!drag) return;
+    if(!drag.active){
+      if(Math.hypot(e.clientX-drag.sx, e.clientY-drag.sy) < 6) return;
+      drag.active = true;
+      const r = drag.tile.getBoundingClientRect();
+      drag.ox = drag.sx - r.left; drag.oy = drag.sy - r.top;
+      const g = document.createElement('div'); g.className='ghost';
+      g.style.width=r.width+'px'; g.style.height=r.height+'px';
+      g.innerHTML = `<img src="${drag.tile.querySelector('img').src}" style="object-position:${drag.tile.querySelector('img').style.objectPosition}">`;
+      document.body.appendChild(g); drag.ghost = g;
+      drag.tile.classList.add('ghost-src');
+    }
+    drag.ghost.style.left = (e.clientX - drag.ox)+'px';
+    drag.ghost.style.top = (e.clientY - drag.oy)+'px';
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.tile[data-id]');
+    if(over && over.dataset.id !== drag.id){
+      const from = posts.findIndex(p=>p.id===drag.id), to = posts.findIndex(p=>p.id===over.dataset.id);
+      const [m] = posts.splice(from,1); posts.splice(to,0,m);
+      drag.moved = true; renderGrid();
+    }
+    // auto-scroll near edges
+    const edge = 60;
+    if(e.clientY < edge) window.scrollBy(0,-12); else if(e.clientY > innerHeight-edge) window.scrollBy(0,12);
+  }
+  function onUp(){
+    window.removeEventListener('pointermove', onMove);
+    if(!drag) return;
+    const d = drag; drag = null;
+    if(d.ghost) d.ghost.remove();
+    if(d.active){ if(d.moved) saveOrder(); renderGrid(); }
+    else openPost(d.id);
+  }
+
+  // ---------- post viewer ----------
+  let current = null;
+  function openPost(id){
+    current = posts.find(p=>p.id===id); if(!current) return;
+    $('#cropImg').src = urlFor(current.id, current.blob);
+    setCropPos();
+    $('#captionIn').value = current.caption || '';
+    $('#postedIn').checked = !!current.posted;
+    $('#postModal').classList.add('open');
+  }
+  function setCropPos(){ $('#cropImg').style.objectPosition = `${current.px??50}% ${current.py??50}%`; }
+  function closePost(){
+    if(!current) return;
+    current.caption = $('#captionIn').value; current.posted = $('#postedIn').checked;
+    putPost(current); current=null; $('#postModal').classList.remove('open'); renderGrid();
+  }
+  (() => {
+    const crop = $('#crop'); let down=false, last=null;
+    crop.addEventListener('pointerdown', e => { down=true; last=[e.clientX,e.clientY]; crop.setPointerCapture(e.pointerId); });
+    crop.addEventListener('pointermove', e => {
+      if(!down||!current) return;
+      const r = crop.getBoundingClientRect();
+      // drag moves the image like repositioning in a crop box
+      current.px = Math.max(0,Math.min(100,(current.px??50) - (e.clientX-last[0])/r.width*100));
+      current.py = Math.max(0,Math.min(100,(current.py??50) - (e.clientY-last[1])/r.height*100));
+      last=[e.clientX,e.clientY]; setCropPos();
+    });
+    crop.addEventListener('pointerup', () => { down=false; });
+  })();
+  $('#resetPosBtn').onclick = () => { current.px=50; current.py=50; setCropPos(); };
+  $('#closePostBtn').onclick = closePost;
+  $('#delPostBtn').onclick = () => { const id=current.id; current=null; $('#postModal').classList.remove('open'); removePost(id); };
+  $('#postModal').addEventListener('pointerdown', e => { if(e.target.id==='postModal') closePost(); });
+
+  // ---------- profile editing ----------
+  document.querySelectorAll('[data-edit]').forEach(el => {
+    el.addEventListener('click', () => { el.contentEditable = 'plaintext-only'; if(el.contentEditable!=='plaintext-only') el.contentEditable='true'; el.focus(); });
+    el.addEventListener('keydown', e => { if(e.key==='Enter' && !(el.dataset.edit==='bio' && e.shiftKey)){ e.preventDefault(); el.blur(); } if(e.key==='Escape'){ el.textContent=profile[el.dataset.edit]||''; el.blur(); } });
+    el.addEventListener('blur', () => { el.contentEditable='false'; profile[el.dataset.edit] = el.innerText.trim(); saveProfileData(); renderProfile(); });
+  });
+  const fields = ['username','name','category','bio','link','followers','following'];
+  $('#editProfileBtn').onclick = () => {
+    fields.forEach(f => $('#f_'+f).value = profile[f]||'');
+    $('#f_highlights').checked = profile.showHighlights;
+    $('#profileModal').classList.add('open');
+  };
+  $('#cancelProfile').onclick = () => $('#profileModal').classList.remove('open');
+  $('#saveProfile').onclick = () => {
+    fields.forEach(f => profile[f] = $('#f_'+f).value.trim());
+    profile.showHighlights = $('#f_highlights').checked;
+    saveProfileData(); renderProfile(); $('#profileModal').classList.remove('open');
+  };
+  $('#avatar').onclick = () => $('#avatarIn').click();
+  $('#avatarIn').onchange = e => { const f=e.target.files[0]; if(!f) return; avatarBlob=f;
+    if(urls.has('avatar')){ URL.revokeObjectURL(urls.get('avatar')); urls.delete('avatar'); }
+    kvSet('avatar', f); renderProfile(); e.target.value=''; };
+  $('#hlIn').onchange = e => { const f=e.target.files[0]; if(!f) return;
+    const t = prompt('Highlight name','Highlight') ?? 'Highlight';
+    highlights.push({ id:uid(), title:t, blob:f }); saveHighlights(); renderHighlights(); e.target.value=''; };
+
+  // ---------- toolbar ----------
+  $('#addBtn').onclick = () => $('#fileIn').click();
+  $('#fileIn').onchange = e => { addFiles(e.target.files); e.target.value=''; };
+  document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
+    settings.ar = b.dataset.ar; saveSettings(); applySettings(); renderGrid();
+  });
+  $('#themeBtn').onclick = () => { settings.light=!settings.light; saveSettings(); applySettings(); };
+  $('#numsBtn').onclick = () => { settings.nums=!settings.nums; saveSettings(); applySettings(); };
+  $('#clearBtn').onclick = async () => {
+    if(!posts.length || !confirm(`Remove all ${posts.length} photos from the grid?`)) return;
+    for(const p of posts) await delPost(p.id);
+    posts=[]; await saveOrder(); renderGrid();
+  };
+  function applySettings(){
+    document.documentElement.classList.toggle('light', settings.light);
+    $('#themeBtn').textContent = settings.light ? 'Dark' : 'Light';
+    document.body.classList.toggle('shownums', settings.nums);
+    document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.ar===settings.ar));
+    document.documentElement.style.setProperty('--ar', settings.ar);
+  }
+  document.addEventListener('keydown', e => { if(e.key==='Escape'){ if($('#postModal').classList.contains('open')) closePost(); $('#profileModal').classList.remove('open'); } });
+
+  // ---------- drop files anywhere ----------
+  let dragDepth = 0;
+  const hasFiles = e => [...(e.dataTransfer?.types||[])].includes('Files');
+  window.addEventListener('dragenter', e => { if(!hasFiles(e)) return; e.preventDefault(); dragDepth++; document.body.classList.add('dragging-files'); });
+  window.addEventListener('dragover', e => { if(hasFiles(e)) e.preventDefault(); });
+  window.addEventListener('dragleave', e => { if(!hasFiles(e)) return; if(--dragDepth<=0){ dragDepth=0; document.body.classList.remove('dragging-files'); } });
+  window.addEventListener('drop', e => { if(!hasFiles(e)) return; e.preventDefault(); dragDepth=0; document.body.classList.remove('dragging-files'); addFiles(e.dataTransfer.files); });
+  window.addEventListener('paste', e => { const f=[...(e.clipboardData?.files||[])]; if(f.length) addFiles(f); });
+
+  // ---------- boot ----------
+  (async () => {
+    await openDB();
+    try{
+      const [p, s, a, h, order, list] = await Promise.all([kvGet('profile'), kvGet('settings'), kvGet('avatar'), kvGet('highlights'), kvGet('order'), allPosts()]);
+      if(p) profile = { ...profile, ...p };
+      if(s) settings = { ...settings, ...s };
+      if(a) avatarBlob = a;
+      if(h) highlights = h;
+      const byId = new Map(list.map(x=>[x.id,x]));
+      posts = (order||[]).map(id=>byId.get(id)).filter(Boolean);
+      list.forEach(x => { if(!posts.includes(x)) posts.push(x); });
+    }catch(e){ console.warn('load failed', e); }
+    applySettings(); renderProfile(); renderGrid();
+  })();
+})();
+</script>
+</body>
+</html>
