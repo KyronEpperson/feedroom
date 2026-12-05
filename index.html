@@ -121,7 +121,7 @@
   .form label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
   .form .two{display:flex;gap:8px}
   .form .two>div{flex:1}
-  .sheet.small{max-width:440px;flex-direction:column;padding:20px;gap:6px}
+  .sheet.small{max-width:480px;flex-direction:column;padding:20px;gap:6px;overflow:auto}
   .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--btn);color:var(--fg);
     padding:10px 16px;border-radius:8px;font-weight:600;opacity:0;transition:.2s;pointer-events:none;z-index:400}
   .toast.show{opacity:1}
@@ -149,7 +149,7 @@
     <button class="tb" id="numsBtn" title="Show post order numbers">#</button>
     <button class="tb" id="themeBtn" title="Light / dark mode">Light</button>
     <button class="tb" id="clearBtn" title="Remove all photos">Clear</button>
-    <button class="tb" id="importBtn" title="Import your current Instagram grid">Import IG</button>
+    <button class="tb" id="importBtn" title="Connect or import your current Instagram">Instagram</button>
     <button class="tb primary" id="addBtn">+ Add photos</button>
   </div>
 
@@ -214,7 +214,26 @@
 <!-- import from instagram -->
 <div class="modal" id="importModal">
   <div class="sheet small">
-    <h3>Import your current profile</h3>
+    <h3>Bring in your current Instagram</h3>
+    <div id="igBox" style="border:1px solid var(--line);border-radius:10px;padding:12px;margin:4px 0 14px">
+      <div style="display:flex;align-items:center;gap:8px">
+        <b>Connect Instagram</b><span class="muted" id="igState" style="margin-left:auto"></span>
+      </div>
+      <div class="muted" style="margin:6px 0 10px">Sign in once and your grid, captions and profile load and stay synced. Needs a Creator or Business account.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="tb primary" id="igConnectBtn">Connect Instagram</button>
+        <button class="tb" id="igSyncBtn">Sync now</button>
+        <button class="tb" id="igDisconnectBtn">Disconnect</button>
+      </div>
+      <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">Setup</summary>
+        <label class="muted" style="display:block;margin:8px 0 4px">Login function URL (Supabase)</label>
+        <input id="igFnIn" placeholder="https://xxxx.supabase.co/functions/v1/ig-auth">
+        <label class="muted" style="display:block;margin:8px 0 4px">Or paste an access token from the Meta dashboard</label>
+        <input id="igTokIn" placeholder="IGAA…">
+        <div style="display:flex;margin-top:8px"><button class="tb" id="igSaveBtn" style="margin-left:auto">Save</button></div>
+      </details>
+    </div>
+    <h3 style="font-size:14px">Or import from a data download</h3>
     <div class="muted" style="font-size:13px;line-height:1.5">
       Uses Instagram's official data download, so nothing logs in for you.<br>
       1. Instagram app or site → <b>Accounts Center → Your information and permissions → Download your information</b><br>
@@ -291,6 +310,7 @@
   let settings = { ar:'4/5', light:false, nums:false };
   const urls = new Map();
   const urlFor = (key, blob) => { if(!urls.has(key)) urls.set(key, URL.createObjectURL(blob)); return urls.get(key); };
+  const srcOf = p => p.blob ? urlFor(p.id, p.blob) : (p.remoteUrl || '');
   const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
   const $ = s => document.querySelector(s);
   const grid = $('#grid');
@@ -306,7 +326,7 @@
     document.querySelectorAll('[data-edit]').forEach(el => { if(document.activeElement!==el) el.textContent = profile[el.dataset.edit] || ''; });
     const l = $('#linkOut'); l.textContent = profile.link || '';
     l.href = profile.link ? (/^https?:/.test(profile.link) ? profile.link : 'https://'+profile.link) : '#';
-    $('#avatar').style.backgroundImage = avatarBlob ? `url(${urlFor('avatar',avatarBlob)})` : '';
+    $('#avatar').style.backgroundImage = avatarBlob ? `url(${urlFor('avatar',avatarBlob)})` : (profile.avatarUrl ? `url("${profile.avatarUrl}")` : '');
     $('#postCount').textContent = posts.length.toLocaleString();
     renderHighlights();
   }
@@ -341,7 +361,7 @@
       const t = document.createElement('div'); t.className='tile'; t.dataset.id=p.id;
       if(drag && drag.id===p.id) t.classList.add('ghost-src');
       t.innerHTML = `<img alt="" draggable="false"><span class="num">${i+1}</span>${p.posted?'':'<span class="badge">PLANNED</span>'}${p.video?'<span class="kind">▶</span>':p.multi?'<span class="kind">❐</span>':''}<button class="x" title="Remove">×</button>`;
-      const img = t.querySelector('img'); img.src = urlFor(p.id, p.blob);
+      const img = t.querySelector('img'); img.referrerPolicy='no-referrer'; img.src = srcOf(p);
       img.style.objectPosition = `${p.px??50}% ${p.py??50}%`;
       t.querySelector('.x').addEventListener('pointerdown', e=>e.stopPropagation());
       t.querySelector('.x').onclick = e => { e.stopPropagation(); removePost(p.id); };
@@ -415,7 +435,7 @@
   let current = null;
   function openPost(id){
     current = posts.find(p=>p.id===id); if(!current) return;
-    $('#cropImg').src = urlFor(current.id, current.blob);
+    $('#cropImg').referrerPolicy='no-referrer'; $('#cropImg').src = srcOf(current);
     setCropPos();
     $('#captionIn').value = current.caption || '';
     $('#postedIn').checked = !!current.posted;
@@ -666,12 +686,131 @@
       toast(`Imported ${imported.length} posts`);
     }catch(e){ console.error(e); say('Import failed: ' + e.message); }
   }
-  $('#importBtn').onclick = () => { $('#impStatus').textContent=''; $('#importModal').classList.add('open'); };
+  $('#importBtn').onclick = () => { $('#impStatus').textContent=''; renderIg(); $('#importModal').classList.add('open'); };
   $('#impClose').onclick = () => $('#importModal').classList.remove('open');
   $('#impZipBtn').onclick = () => $('#impZipIn').click();
   $('#impDirBtn').onclick = () => $('#impDirIn').click();
   $('#impZipIn').onchange = e => { const f=[...e.target.files]; e.target.value=''; if(f.length) importExport(f, false); };
   $('#impDirIn').onchange = e => { const f=[...e.target.files]; e.target.value=''; if(f.length) importExport(f, true); };
+
+  // ---------- Connect Instagram (official API) ----------
+  let ig = { fnUrl:'', token:'', expiresAt:0, refreshedAt:0, username:'', lastSync:0 };
+  const saveIg = () => kvSet('ig', ig);
+  const GRAPH = 'https://graph.instagram.com';
+  async function igCall(path, params = {}){
+    const q = new URLSearchParams({ ...params, access_token: ig.token });
+    let r;
+    try{ r = await fetch(`${GRAPH}${path}?${q}`); }
+    catch(e){
+      if(!ig.fnUrl) throw new Error('Could not reach Instagram from the browser. Add the login function URL in Setup.');
+      const pq = new URLSearchParams({ ...params, action:'graph', path, token: ig.token });
+      r = await fetch(`${ig.fnUrl}?${pq}`);
+    }
+    const j = await r.json();
+    if(j.error) throw new Error(j.error.message || JSON.stringify(j.error));
+    return j;
+  }
+  async function igRefresh(){
+    if(!ig.token || Date.now() - (ig.refreshedAt||0) < 86400e3) return;
+    try{
+      let j;
+      try{ j = await (await fetch(`${GRAPH}/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(ig.token)}`)).json(); }
+      catch(e){ if(!ig.fnUrl) return; j = await (await fetch(`${ig.fnUrl}?action=refresh&token=${encodeURIComponent(ig.token)}`)).json(); }
+      if(j.access_token){ ig.token = j.access_token; ig.expiresAt = Date.now() + (j.expires_in||5184000)*1000; ig.refreshedAt = Date.now(); saveIg(); }
+    }catch(e){ console.warn('token refresh failed', e); }
+  }
+  async function toBlob(url){
+    try{ const r = await fetch(url, { referrerPolicy:'no-referrer' }); if(!r.ok) return null; return await r.blob(); }
+    catch(e){ return null; }
+  }
+  async function igSync(){
+    if(!ig.token){ toast('Connect Instagram first'); return; }
+    const st = $('#impStatus'); const say = s => { st.textContent = s; };
+    try{
+      say('Syncing with Instagram…'); renderIg(true);
+      let me;
+      try{ me = await igCall('/me', { fields:'user_id,username,name,biography,website,profile_picture_url,followers_count,follows_count,media_count' }); }
+      catch(e){ me = await igCall('/me', { fields:'user_id,username,name,profile_picture_url,followers_count,follows_count,media_count' }); }
+      // all media, newest first
+      const media = []; let after = null;
+      do{
+        const params = { fields:'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,children{media_type,media_url,thumbnail_url}', limit:'50' };
+        if(after) params.after = after;
+        const page = await igCall('/me/media', params);
+        media.push(...(page.data||[]));
+        after = page.paging?.next ? page.paging?.cursors?.after : null;
+        say(`Syncing… ${media.length} posts`);
+      } while(after);
+      const byIg = new Map(posts.filter(p=>p.igId).map(p=>[p.igId,p]));
+      const live = new Set(); let added = 0;
+      for(let n = 0; n < media.length; n++){
+        const m = media[n]; live.add(m.id);
+        const first = m.media_type === 'CAROUSEL_ALBUM' ? (m.children?.data?.[0] || m) : m;
+        const isVideo = (first.media_type || m.media_type) === 'VIDEO';
+        const src = isVideo ? (first.thumbnail_url || m.thumbnail_url) : (first.media_url || m.media_url);
+        let p = byIg.get(m.id);
+        if(!p){
+          say(`Loading post ${n+1} of ${media.length}…`);
+          p = { id:uid(), igId:m.id, posted:true, px:50, py:50, caption:m.caption||'', added:Date.parse(m.timestamp)||0 };
+          posts.push(p); added++;
+        }
+        p.caption = p.caption || m.caption || '';
+        p.permalink = m.permalink; p.video = isVideo || m.media_type === 'REELS'; p.multi = m.media_type === 'CAROUSEL_ALBUM';
+        p.remoteUrl = src;
+        if(!p.blob && src){ const b = await toBlob(src); if(b){ p.blob = b; } }
+        await putPost(p);
+      }
+      // drop posts that were deleted on Instagram
+      const gone = posts.filter(p => p.igId && !live.has(p.igId));
+      for(const p of gone) await delPost(p.id);
+      posts = posts.filter(p => !gone.includes(p));
+      const planned = posts.filter(p => !p.posted), done = posts.filter(p => p.posted).sort((a,b)=>(b.added||0)-(a.added||0));
+      posts = [...planned, ...done]; await saveOrder();
+      // profile
+      if(me.username) profile.username = me.username;
+      if(me.name) profile.name = me.name;
+      if(me.biography !== undefined) profile.bio = me.biography;
+      if(me.website !== undefined) profile.link = (me.website||'').replace(/^https?:\/\//,'');
+      if(me.followers_count !== undefined) profile.followers = Number(me.followers_count).toLocaleString();
+      if(me.follows_count !== undefined) profile.following = Number(me.follows_count).toLocaleString();
+      if(me.profile_picture_url){ const b = await toBlob(me.profile_picture_url);
+        if(b){ avatarBlob = b; if(urls.has('avatar')){ URL.revokeObjectURL(urls.get('avatar')); urls.delete('avatar'); } await kvSet('avatar', b); }
+        else profile.avatarUrl = me.profile_picture_url; }
+      await saveProfileData();
+      ig.username = me.username || ig.username; ig.lastSync = Date.now(); await saveIg();
+      renderProfile(); renderGrid();
+      say(`Synced @${ig.username}: ${media.length} posts (${added} new${gone.length?`, ${gone.length} removed`:''}).`);
+      toast('Synced with Instagram');
+    }catch(e){ console.error(e); say('Sync failed: ' + e.message); }
+    renderIg();
+  }
+  function renderIg(busy){
+    const on = !!ig.token;
+    $('#igState').textContent = on ? `Connected${ig.username?' as @'+ig.username:''}${ig.lastSync?' · synced '+new Date(ig.lastSync).toLocaleString():''}` : 'Not connected';
+    $('#igConnectBtn').style.display = on ? 'none' : '';
+    $('#igSyncBtn').style.display = on ? '' : 'none';
+    $('#igDisconnectBtn').style.display = on ? '' : 'none';
+    $('#igSyncBtn').disabled = !!busy;
+    $('#igFnIn').value = ig.fnUrl || '';
+  }
+  $('#igConnectBtn').onclick = async () => {
+    if(location.protocol === 'file:'){ $('#impStatus').textContent = 'Connect needs the localhost version: run run.bat and open http://localhost:8791.'; return; }
+    if(!ig.fnUrl){ $('#impStatus').textContent = 'Open Setup and paste your login function URL first (or paste a token).'; document.querySelector('#igBox details').open = true; return; }
+    try{
+      const c = await (await fetch(`${ig.fnUrl}?action=config`)).json();
+      if(!c.app_id){ $('#impStatus').textContent = 'The login function has no IG_APP_ID secret yet.'; return; }
+      const back = location.origin + location.pathname;
+      location.href = `https://www.instagram.com/oauth/authorize?client_id=${encodeURIComponent(c.app_id)}&redirect_uri=${encodeURIComponent(c.redirect_uri)}&response_type=code&scope=instagram_business_basic&state=${encodeURIComponent(back)}`;
+    }catch(e){ $('#impStatus').textContent = 'Could not reach the login function: ' + e.message; }
+  };
+  $('#igSyncBtn').onclick = igSync;
+  $('#igDisconnectBtn').onclick = () => { ig.token=''; ig.username=''; ig.expiresAt=0; saveIg(); renderIg(); $('#impStatus').textContent='Disconnected. Your grid stays as it is.'; };
+  $('#igSaveBtn').onclick = () => {
+    ig.fnUrl = $('#igFnIn').value.trim().replace(/\/+$/,'');
+    const t = $('#igTokIn').value.trim();
+    if(t){ ig.token = t; ig.refreshedAt = Date.now(); ig.expiresAt = Date.now() + 5184000e3; $('#igTokIn').value=''; }
+    saveIg(); renderIg(); if(t) igSync(); else toast('Saved');
+  };
 
   // ---------- boot ----------
   (async () => {
@@ -686,7 +825,19 @@
       posts = (order||[]).map(id=>byId.get(id)).filter(Boolean);
       list.forEach(x => { if(!posts.includes(x)) posts.push(x); });
     }catch(e){ console.warn('load failed', e); }
-    applySettings(); renderProfile(); renderGrid();
+    try{ const g = await kvGet('ig'); if(g) ig = { ...ig, ...g }; }catch(e){}
+    applySettings(); renderProfile(); renderGrid(); renderIg();
+    const h = new URLSearchParams(location.hash.slice(1));
+    if(h.get('ig_token') || h.get('ig_error')) history.replaceState(null, '', location.pathname + location.search);
+    if(h.get('ig_token')){
+      ig.token = h.get('ig_token'); ig.refreshedAt = Date.now(); ig.expiresAt = Date.now() + (Number(h.get('expires_in'))||5184000)*1000;
+      await saveIg(); $('#importModal').classList.add('open'); renderIg(); igSync();
+    } else if(h.get('ig_error')){
+      $('#importModal').classList.add('open'); $('#impStatus').textContent = 'Instagram connect failed: ' + h.get('ig_error');
+    } else if(ig.token){
+      await igRefresh();
+      if(Date.now() - (ig.lastSync||0) > 3600e3) igSync();
+    }
   })();
 })();
 </script>
