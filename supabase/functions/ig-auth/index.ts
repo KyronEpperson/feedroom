@@ -21,7 +21,8 @@ function allowedReturn(u: string): boolean {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const url = new URL(req.url);
-  const self = `${url.origin}${url.pathname}`.replace(/^http:/, "https:");
+  const base = Deno.env.get("SUPABASE_URL");
+  const self = base ? `${base}/functions/v1/ig-auth` : `${url.origin}${url.pathname}`.replace(/^http:/, "https:");
   const action = url.searchParams.get("action");
 
   if (action === "config") return json({ app_id: APP_ID, redirect_uri: self });

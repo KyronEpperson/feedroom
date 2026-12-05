@@ -694,7 +694,7 @@
   $('#impDirIn').onchange = e => { const f=[...e.target.files]; e.target.value=''; if(f.length) importExport(f, true); };
 
   // ---------- Connect Instagram (official API) ----------
-  let ig = { fnUrl:'', token:'', expiresAt:0, refreshedAt:0, username:'', lastSync:0 };
+  let ig = { fnUrl:'https://krnfcnpqxokvdapaveca.supabase.co/functions/v1/ig-auth', token:'', expiresAt:0, refreshedAt:0, username:'', lastSync:0 };
   const saveIg = () => kvSet('ig', ig);
   const GRAPH = 'https://graph.instagram.com';
   async function igCall(path, params = {}){
