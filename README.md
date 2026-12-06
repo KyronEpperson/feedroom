@@ -2,7 +2,7 @@
 
 Instagram profile and feed planner. See how your grid will look before you post.
 
-- Run `run.bat` (Windows) or `./run.sh`, then go to http://localhost:8791 (set `PORT` to change it)
+- Run `run.bat` (Windows) or `./run.sh`, then go to http://localhost:8791 (set `PORT` to change it). It updates itself: pulls the latest on start, checks every 5 minutes, and the page reloads when idle (`FEEDROOM_NO_UPDATE=1` turns this off)
 - Or just open `index.html` directly in a browser
 - Add, remove and drag photos to plan your feed
 - Edit username, bio, link, stats, profile photo and highlights

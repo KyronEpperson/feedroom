@@ -1268,6 +1268,19 @@
     if(!due) return;
     await refreshSchedules(); renderGrid(); if(current) renderPubBox();
   }, 60000);
+  // ---------- self-update: reload when the local server has a newer version ----------
+  if(location.protocol.startsWith('http')){
+    let ver = null;
+    setInterval(async () => {
+      try{
+        const v = (await (await fetch('/version', { cache:'no-store' })).text()).trim();
+        if(!v || v.length > 40) return;
+        if(ver === null){ ver = v; return; }
+        if(v !== ver && !document.querySelector('.modal.open') && !drag && !document.activeElement?.isContentEditable){ location.reload(); }
+      }catch(e){}
+    }, 60000);
+    fetch('/version', { cache:'no-store' }).then(r => r.ok ? r.text() : null).then(v => { if(v && v.length <= 40) ver = v.trim(); }).catch(()=>{});
+  }
   // ---------- boot ----------
   (async () => {
     await openDB();
