@@ -722,9 +722,15 @@
       const jsonPaths = [...idx.keys()].filter(k => k.endsWith('.json'));
       const postFiles = jsonPaths.filter(k => /(^|\/)posts_\d+\.json$/.test(k));
       const reelFiles = jsonPaths.filter(k => /(^|\/)reels\.json$/.test(k));
-      if(!postFiles.length && !reelFiles.length){
+      // newer exports (late 2026) also have media/posts.json with media nested in label_values
+      const newPostFiles = jsonPaths.filter(k => /(^|\/)media\/posts\.json$/.test(k));
+      if(!postFiles.length && !reelFiles.length && !newPostFiles.length){
         say('No posts found in that export. Make sure you chose JSON format and included "Content" (posts).'); return;
       }
+      // uris of archived / deleted posts: these are not on the profile grid
+      const hiddenUris = new Set();
+      const collectUris = (o) => { if(Array.isArray(o)) o.forEach(collectUris); else if(o && typeof o === 'object'){ if(typeof o.uri === 'string') hiddenUris.add(o.uri); Object.values(o).forEach(collectUris); } };
+      for(const f of jsonPaths.filter(k => /(^|\/)(archived_posts|recently_deleted_content)\.json$/.test(k))){ try{ collectUris(await readJSON(idx.get(f))); }catch(e){} }
       // collect posts
       const items = [];
       for(const f of [...postFiles, ...reelFiles]){
@@ -732,10 +738,36 @@
           const media = Array.isArray(it.media) ? it.media : (it.uri ? [it] : []);
           if(!media.length) continue;
           const m = media[0];
-          items.push({ uri:m.uri, ts: it.creation_timestamp || m.creation_timestamp || 0,
+          items.push({ uri:m.uri, uris:media.map(x=>x.uri), ts: it.creation_timestamp || m.creation_timestamp || 0,
             caption: fixText(it.title || m.title || ''), count: media.length, reel: f.endsWith('reels.json') });
         }
       }
+      for(const f of newPostFiles){
+        for(const it of firstArray(await readJSON(idx.get(f)))){
+          const media = []; let caption = '', hidden = false;
+          const walk = lv => { for(const e of lv || []){
+            if(e.label === 'Media' && Array.isArray(e.media)) media.push(...e.media);
+            else if(e.label === 'Caption' && typeof e.value === 'string' && !caption) caption = e.value;
+            else if(e.label === 'Hidden from profile but shown in feed' && /true/i.test(String(e.value))) hidden = true;
+            if(Array.isArray(e.dict)) for(const d of e.dict){ if(d && Array.isArray(d.dict)) walk(d.dict); else if(d && d.label !== undefined) walk([d]); }
+          } };
+          walk(it.label_values);
+          if(Array.isArray(it.media)) media.unshift(...it.media);
+          const ms = media.filter(m => m && m.uri);
+          if(!ms.length || hidden) continue;
+          items.push({ uri:ms[0].uri, uris:ms.map(m=>m.uri), ts: it.timestamp || ms[0].creation_timestamp || 0,
+            caption: fixText(caption || ms[0].title || ''), count: ms.length, reel:false });
+        }
+      }
+      // merge: the same post can appear in posts_N.json and posts.json; keep the fuller one
+      const byUri = new Map();
+      for(const it of items){
+        if(it.uris.some(u => hiddenUris.has(u))) continue;
+        const dup = it.uris.map(u => byUri.get(u)).find(Boolean);
+        if(dup){ if(it.count > dup.count){ Object.assign(dup, { ...it, caption: dup.caption || it.caption }); it.uris.forEach(u => byUri.set(u, dup)); } else if(!dup.caption && it.caption) dup.caption = it.caption; continue; }
+        it.uris.forEach(u => byUri.set(u, it));
+      }
+      items.length = 0; items.push(...new Set(byUri.values()));
       // de-dupe (a reel can be listed in both files) and skip ones already imported
       const have = new Set(posts.map(p => p.srcUri).filter(Boolean));
       const seen = new Set();
