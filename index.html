@@ -126,6 +126,33 @@
     padding:10px 16px;border-radius:8px;font-weight:600;opacity:0;transition:.2s;pointer-events:none;z-index:400}
   .toast.show{opacity:1}
 
+  .box{border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
+  .sel{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px}
+  .statline{display:flex;gap:14px;flex-wrap:wrap;font-weight:600}
+  .statline span{white-space:nowrap}
+  .clist{display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto}
+  .cmt{font-size:13px;line-height:1.35}
+  .cmt b{margin-right:6px}
+  .cmt .acts{display:flex;gap:10px;font-size:11px;color:var(--muted);margin-top:2px}
+  .cmt .acts a{cursor:pointer}
+  .cmt .acts a:hover{color:var(--fg)}
+  .cmt .rep{margin-left:18px;margin-top:6px}
+  .cmt.hidden{opacity:.5}
+  .tile .stats{position:absolute;top:0;left:0;width:100%;height:100%;box-sizing:border-box;display:none;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;
+    background:rgba(0,0,0,.45);color:#fff;font-weight:700;font-size:14px;text-shadow:0 1px 3px #000;padding:8px;text-align:center}
+  body.showstats .tile .stats{display:flex}
+  .tile .badge.sched{background:#8a3ffc}.tile .badge.fail{background:var(--danger)}.tile .badge.busy{background:#f5a623}
+  .sheet.small.wide{max-width:680px;max-height:88vh}
+  .heat{display:grid;grid-template-columns:34px repeat(24,1fr);gap:2px;font-size:10px;color:var(--muted)}
+  .heat div{height:16px;border-radius:2px}
+  .bars{display:flex;flex-direction:column;gap:4px;font-size:12px}
+  .bars .b{display:flex;align-items:center;gap:8px}.bars .b i{display:block;height:8px;background:var(--accent);border-radius:4px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:8px 0 14px}
+  .kpi{border:1px solid var(--line);border-radius:10px;padding:10px}.kpi b{display:block;font-size:20px;color:var(--fg)}
+  .conv{display:flex;gap:10px;padding:8px;border-radius:8px;cursor:pointer;color:var(--fg)}.conv:hover{background:var(--card)}
+  .msgs{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto;padding:6px 0}
+  .msg{max-width:75%;padding:7px 11px;border-radius:16px;background:var(--btn);color:var(--fg);font-size:13px;align-self:flex-start}
+  .msg.me{align-self:flex-end;background:var(--accent);color:#fff}
   @media (max-width:735px){
     header.profile{gap:18px;padding:16px}
     .avatar-wrap,.avatar{width:86px;height:86px}
@@ -148,6 +175,9 @@
     </div>
     <button class="tb" id="numsBtn" title="Show post order numbers">#</button>
     <button class="tb" id="themeBtn" title="Light / dark mode">Light</button>
+    <button class="tb" id="statsBtn" title="Show likes, comments and views on your posts">Stats</button>
+    <button class="tb" id="insightsBtn">Insights</button>
+    <button class="tb" id="inboxBtn">Inbox</button>
     <button class="tb" id="clearBtn" title="Remove all photos">Clear</button>
     <button class="tb" id="importBtn" title="Connect or import your current Instagram">Instagram</button>
     <button class="tb primary" id="addBtn">+ Add photos</button>
@@ -186,7 +216,7 @@
   <div class="grid" id="grid"></div>
 </div>
 
-<input type="file" id="fileIn" accept="image/*" multiple hidden>
+<input type="file" id="fileIn" accept="image/*,video/*" multiple hidden>
 <input type="file" id="avatarIn" accept="image/*" hidden>
 <input type="file" id="hlIn" accept="image/*" hidden>
 <div class="drop-overlay">Drop photos to add them to your grid</div>
@@ -197,11 +227,38 @@
   <div class="sheet">
     <div class="media"><div class="crop" id="crop"><img id="cropImg" alt=""></div></div>
     <div class="side">
-      <h3>Planned post</h3>
+      <h3 id="postTitle">Post</h3>
       <div class="muted">Click or drag on the photo to choose what part shows in the grid.</div>
       <label class="muted">Caption (notes for yourself)</label>
       <textarea id="captionIn" rows="5" placeholder="Write a caption…"></textarea>
       <label class="muted"><input type="checkbox" id="postedIn" style="width:auto"> Already posted (hide the PLANNED badge)</label>
+      <div id="pubBox" class="box">
+        <b>Publish to Instagram</b>
+        <div class="muted" id="pubCount"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="tb" id="addExtraBtn">+ Add photos/videos (carousel)</button>
+          <button class="tb" id="clearExtraBtn">Remove extras</button>
+        </div>
+        <div style="display:flex;gap:6px">
+          <select id="kindIn" class="sel"><option value="FEED">Post</option><option value="REELS">Reel</option><option value="STORIES">Story</option></select>
+          <input type="datetime-local" id="whenIn" style="flex:1">
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="tb primary" id="schedBtn">Schedule</button>
+          <button class="tb" id="postNowBtn">Post now</button>
+          <button class="tb" id="bestTimeBtn" title="Fill in your best time to post">Best time</button>
+          <button class="danger" id="unschedBtn">Cancel schedule</button>
+        </div>
+        <div class="muted" id="schedState"></div>
+      </div>
+      <div id="liveBox" class="box">
+        <div style="display:flex;align-items:center;gap:8px"><b>Performance</b><a id="permaLink" class="muted" target="_blank" rel="noopener" style="margin-left:auto">Open on Instagram ↗</a></div>
+        <div id="statLine" class="statline"></div>
+        <b style="margin-top:6px">Comments</b>
+        <div id="commentList" class="clist"></div>
+        <div style="display:flex;gap:6px"><input id="commentIn" placeholder="Add a comment…"><button class="tb" id="commentSend">Post</button></div>
+      </div>
+      <div class="muted" id="pubMsg"></div>
       <div class="actions">
         <button class="danger" id="delPostBtn">Remove from grid</button>
         <button class="tb" id="resetPosBtn">Reset crop</button>
@@ -253,6 +310,23 @@
 <input type="file" id="impZipIn" accept=".zip,application/zip" multiple hidden>
 <input type="file" id="impDirIn" webkitdirectory multiple hidden>
 
+<!-- insights -->
+<div class="modal" id="insightsModal">
+  <div class="sheet small wide">
+    <div style="display:flex;align-items:center"><h3>Insights</h3><button class="tb" id="insClose" style="margin-left:auto">Close</button></div>
+    <div id="insBody" class="muted">Loading…</div>
+  </div>
+</div>
+<!-- inbox -->
+<div class="modal" id="inboxModal">
+  <div class="sheet small wide">
+    <div style="display:flex;align-items:center;gap:8px"><h3>Inbox</h3>
+      <div class="seg" style="margin-left:12px"><button data-tab="comments" class="on">Comments</button><button data-tab="dms">DMs</button></div>
+      <button class="tb" id="inboxClose" style="margin-left:auto">Close</button></div>
+    <div id="inboxBody" class="muted">Loading…</div>
+  </div>
+</div>
+<input type="file" id="extraIn" accept="image/*,video/*" multiple hidden>
 <!-- edit profile -->
 <div class="modal" id="profileModal">
   <div class="sheet small form">
@@ -307,7 +381,7 @@
   let profile = { username:'yourusername', name:'', category:'', bio:'', link:'', followers:'0', following:'0', showHighlights:true };
   let avatarBlob = null;
   let highlights = [];       // {id, title, blob}
-  let settings = { ar:'4/5', light:false, nums:false };
+  let settings = { ar:'4/5', light:false, nums:false, stats:false };
   const urls = new Map();
   const urlFor = (key, blob) => { if(!urls.has(key)) urls.set(key, URL.createObjectURL(blob)); return urls.get(key); };
   const srcOf = p => p.blob ? urlFor(p.id, p.blob) : (p.remoteUrl || '');
@@ -347,6 +421,21 @@
     add.onclick = () => $('#hlIn').click();
     h.appendChild(add);
   }
+  function badgeFor(p){
+    const s = p.schedule;
+    if(s && !p.igId){
+      if(s.status === 'scheduled') return `<span class="badge sched">⏱ ${fmtWhen(s.publish_at)}</span>`;
+      if(s.status === 'publishing') return '<span class="badge busy">POSTING…</span>';
+      if(s.status === 'failed') return '<span class="badge fail">FAILED</span>';
+    }
+    return p.posted ? '' : '<span class="badge">PLANNED</span>';
+  }
+  function statsFor(p){
+    const s = p.stats || {}; const L = s.likes ?? p.likes, C = s.comments ?? p.comments, V = s.views;
+    const f = n => n >= 1e6 ? (n/1e6).toFixed(1)+'M' : n >= 1e4 ? Math.round(n/1e3)+'K' : n >= 1e3 ? (n/1e3).toFixed(1)+'K' : n;
+    if(L==null && C==null && V==null) return '';
+    return `<span class="stats">${L!=null?`<span>♥ ${f(L)}</span>`:''}${C!=null?`<span>💬 ${f(C)}</span>`:''}${V!=null?`<span>👁 ${f(V)}</span>`:''}</span>`;
+  }
   function renderGrid(){
     grid.innerHTML = '';
     document.documentElement.style.setProperty('--ar', settings.ar);
@@ -360,7 +449,7 @@
     posts.forEach((p,i) => {
       const t = document.createElement('div'); t.className='tile'; t.dataset.id=p.id;
       if(drag && drag.id===p.id) t.classList.add('ghost-src');
-      t.innerHTML = `<img alt="" draggable="false"><span class="num">${i+1}</span>${p.posted?'':'<span class="badge">PLANNED</span>'}${p.video?'<span class="kind">▶</span>':p.multi?'<span class="kind">❐</span>':''}<button class="x" title="Remove">×</button>`;
+      t.innerHTML = `<img alt="" draggable="false"><span class="num">${i+1}</span>${badgeFor(p)}${p.igId?statsFor(p):''}${p.video?'<span class="kind">▶</span>':p.multi?'<span class="kind">❐</span>':''}<button class="x" title="Remove">×</button>`;
       const img = t.querySelector('img'); img.referrerPolicy='no-referrer'; img.src = srcOf(p);
       img.style.objectPosition = `${p.px??50}% ${p.py??50}%`;
       t.querySelector('.x').addEventListener('pointerdown', e=>e.stopPropagation());
@@ -373,14 +462,20 @@
 
   // ---------- add / remove ----------
   async function addFiles(files){
-    const imgs = [...files].filter(f => f.type.startsWith('image/'));
+    const imgs = [...files].filter(f => f.type.startsWith('image/') || f.type.startsWith('video/'));
     if(!imgs.length) return;
     // newest uploads appear first, like a real profile; keep selection order among them
-    const fresh = imgs.map(f => ({ id:uid(), blob:f, name:f.name, caption:'', posted:false, px:50, py:50, added:Date.now() }));
+    const fresh = [];
+    for(const f of imgs){
+      const p = { id:uid(), blob:f, name:f.name, caption:'', posted:false, px:50, py:50, added:Date.now() };
+      if(f.type.startsWith('video/')){ const th = await videoFrame(f); if(!th) continue; p.blob = th; p.videoBlob = f; p.video = true; }
+      fresh.push(p);
+    }
+    if(!fresh.length){ toast("Couldn't read that video in this browser"); return; }
     posts = [...fresh, ...posts];
     for(const p of fresh) await putPost(p);
     await saveOrder(); renderGrid();
-    toast(`Added ${fresh.length} photo${fresh.length>1?'s':''}`);
+    toast(`Added ${fresh.length} item${fresh.length>1?'s':''}`);
   }
   async function removePost(id){
     posts = posts.filter(p=>p.id!==id);
@@ -439,12 +534,16 @@
     setCropPos();
     $('#captionIn').value = current.caption || '';
     $('#postedIn').checked = !!current.posted;
+    $('#whenIn').value = ''; $('#kindIn').value = current.schedule?.kind === 'STORIES' ? 'STORIES' : current.schedule?.kind === 'REELS' ? 'REELS' : 'FEED';
+    $('#commentIn').value = ''; delete $('#commentIn').dataset.replyTo;
+    $('#pubMsg').textContent = '';
+    renderPubBox();
     $('#postModal').classList.add('open');
   }
   function setCropPos(){ $('#cropImg').style.objectPosition = `${current.px??50}% ${current.py??50}%`; }
   function closePost(){
     if(!current) return;
-    current.caption = $('#captionIn').value; current.posted = $('#postedIn').checked;
+    current.caption = $('#captionIn').value; if(!current.igId) current.posted = $('#postedIn').checked;
     putPost(current); current=null; $('#postModal').classList.remove('open'); renderGrid();
   }
   (() => {
@@ -508,10 +607,12 @@
     document.documentElement.classList.toggle('light', settings.light);
     $('#themeBtn').textContent = settings.light ? 'Dark' : 'Light';
     document.body.classList.toggle('shownums', settings.nums);
+    document.body.classList.toggle('showstats', !!settings.stats);
+    $('#statsBtn').classList.toggle('primary', !!settings.stats);
     document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.ar===settings.ar));
     document.documentElement.style.setProperty('--ar', settings.ar);
   }
-  document.addEventListener('keydown', e => { if(e.key==='Escape'){ if($('#postModal').classList.contains('open')) closePost(); $('#profileModal').classList.remove('open'); $('#importModal').classList.remove('open'); } });
+  document.addEventListener('keydown', e => { if(e.key==='Escape'){ if($('#postModal').classList.contains('open')) closePost(); $('#profileModal').classList.remove('open'); $('#importModal').classList.remove('open'); $('#insightsModal').classList.remove('open'); $('#inboxModal').classList.remove('open'); } });
 
   // ---------- drop files anywhere ----------
   let dragDepth = 0;
@@ -728,13 +829,14 @@
     const st = $('#impStatus'); const say = s => { st.textContent = s; };
     try{
       say('Syncing with Instagram…'); renderIg(true);
+      await refreshSchedules();
       let me;
       try{ me = await igCall('/me', { fields:'user_id,username,name,biography,website,profile_picture_url,followers_count,follows_count,media_count' }); }
       catch(e){ me = await igCall('/me', { fields:'user_id,username,name,profile_picture_url,followers_count,follows_count,media_count' }); }
       // all media, newest first
       const media = []; let after = null;
       do{
-        const params = { fields:'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,children{media_type,media_url,thumbnail_url}', limit:'50' };
+        const params = { fields:'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count,children{media_type,media_url,thumbnail_url}', limit:'50' };
         if(after) params.after = after;
         const page = await igCall('/me/media', params);
         media.push(...(page.data||[]));
@@ -755,7 +857,7 @@
           posts.push(p); added++;
         }
         p.caption = p.caption || m.caption || '';
-        p.permalink = m.permalink; p.video = isVideo || m.media_type === 'REELS'; p.multi = m.media_type === 'CAROUSEL_ALBUM';
+        p.permalink = m.permalink; p.likes = m.like_count; p.comments = m.comments_count; p.added = Date.parse(m.timestamp) || p.added; p.posted = true; p.video = isVideo || m.media_type === 'REELS'; p.multi = m.media_type === 'CAROUSEL_ALBUM';
         p.remoteUrl = src;
         if(!p.blob && src){ const b = await toBlob(src); if(b){ p.blob = b; } }
         await putPost(p);
@@ -800,7 +902,7 @@
       const c = await (await fetch(`${ig.fnUrl}?action=config`)).json();
       if(!c.app_id){ $('#impStatus').textContent = 'The login function has no IG_APP_ID secret yet.'; return; }
       const back = location.origin + location.pathname;
-      location.href = `https://www.instagram.com/oauth/authorize?client_id=${encodeURIComponent(c.app_id)}&redirect_uri=${encodeURIComponent(c.redirect_uri)}&response_type=code&scope=instagram_business_basic&state=${encodeURIComponent(back)}`;
+      location.href = `https://www.instagram.com/oauth/authorize?client_id=${encodeURIComponent(c.app_id)}&redirect_uri=${encodeURIComponent(c.redirect_uri)}&response_type=code&scope=instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments,instagram_business_manage_insights,instagram_business_manage_messages&state=${encodeURIComponent(back)}`;
     }catch(e){ $('#impStatus').textContent = 'Could not reach the login function: ' + e.message; }
   };
   $('#igSyncBtn').onclick = igSync;
@@ -812,6 +914,360 @@
     saveIg(); renderIg(); if(t) igSync(); else toast('Saved');
   };
 
+  // ---------- Instagram backend (Supabase ig-api) ----------
+  const apiUrl = () => (ig.fnUrl || '').replace(/ig-auth$/, 'ig-api');
+  async function api(action, { method='GET', body, headers={}, params={} } = {}){
+    if(!ig.token) throw new Error('Connect Instagram first');
+    if(!ig.fnUrl) throw new Error('Add the login function URL in Instagram → Setup');
+    const q = new URLSearchParams({ action, ...params });
+    const r = await fetch(`${apiUrl()}?${q}`, { method, body, headers:{ Authorization:'Bearer '+ig.token, ...headers } });
+    const j = await r.json().catch(()=>({ error:{ message:'Bad response from backend ('+r.status+')' } }));
+    if(j.error) throw new Error(j.error.message || JSON.stringify(j.error));
+    return j;
+  }
+  // GET straight from Instagram when the browser allows it, otherwise through the backend
+  async function igGet(path, params = {}){
+    try{
+      const r = await fetch(`${GRAPH}${path}?${new URLSearchParams({ ...params, access_token: ig.token })}`);
+      const j = await r.json(); if(j.error) throw Object.assign(new Error(j.error.message), { api:true }); return j;
+    }catch(e){ if(e.api || !ig.fnUrl) throw e; return api('graph', { params:{ path, ...params } }); }
+  }
+  const igWrite = (method, path, params = {}, body) => api('graph', { method: body ? 'POST' : 'POST',
+    params:{ path, method, ...params }, body: body ? JSON.stringify(body) : undefined, headers: body ? { 'Content-Type':'application/json' } : {} });
+
+  // Instagram only accepts JPEG photos with an aspect ratio between 4:5 and 1.91:1
+  async function toInstagramJpeg(blob, p, kind){
+    const bmp = await createImageBitmap(blob);
+    let sw = bmp.width, sh = bmp.height, sx = 0, sy = 0;
+    const r = sw / sh;
+    if(kind !== 'STORIES'){
+      if(r < 0.8){ sh = Math.round(sw / 0.8); sy = Math.round((bmp.height - sh) * ((p?.py ?? 50) / 100)); }
+      else if(r > 1.91){ sw = Math.round(sh * 1.91); sx = Math.round((bmp.width - sw) * ((p?.px ?? 50) / 100)); }
+    }
+    const scale = Math.min(1, 1440 / sw);
+    const c = document.createElement('canvas'); c.width = Math.round(sw*scale); c.height = Math.round(sh*scale);
+    c.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    return await new Promise(res => c.toBlob(res, 'image/jpeg', 0.92));
+  }
+  async function uploadMedia(item, p, kind){
+    const isVideo = item.type === 'VIDEO';
+    const blob = isVideo ? item.blob : await toInstagramJpeg(item.blob, p, kind);
+    const ext = isVideo ? ((item.blob.name||'').split('.').pop() || 'mp4') : 'jpg';
+    const up = await api('upload', { method:'POST', body:blob, headers:{ 'Content-Type': isVideo ? (item.blob.type || 'video/mp4') : 'image/jpeg', 'x-file-ext': ext } });
+    return { url:up.url, path:up.path, type: isVideo ? 'VIDEO' : 'IMAGE' };
+  }
+  const mediaOf = p => [{ blob: p.videoBlob || p.blob, type: p.videoBlob ? 'VIDEO' : 'IMAGE' }, ...(p.extra || [])];
+
+  async function schedulePost(p, whenIso){
+    const items = mediaOf(p);
+    let kind = $('#kindIn').value;
+    if(kind === 'FEED') kind = items.length > 1 ? 'CAROUSEL' : (items[0].type === 'VIDEO' ? 'REELS' : 'IMAGE');
+    if(kind === 'REELS' && items[0].type !== 'VIDEO') throw new Error('A reel needs a video. Add a video, or choose Post');
+    const msg = s => $('#pubMsg').textContent = s;
+    const media = [];
+    for(let i = 0; i < Math.min(items.length, kind === 'CAROUSEL' ? 10 : 1); i++){ msg(`Uploading ${i+1} of ${items.length}…`); media.push(await uploadMedia(items[i], p, kind)); }
+    msg(whenIso ? 'Scheduling…' : 'Posting to Instagram…');
+    const res = await api('schedule', { method:'POST', headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({ kind, media, caption: p.caption || '', publish_at: whenIso || new Date().toISOString(), client_ref: p.id }) });
+    applySchedule(p, res); await putPost(p); renderGrid();
+    msg(res.status === 'published' ? 'Posted! 🎉' : res.status === 'failed' ? 'Instagram refused it: ' + res.error
+      : res.status === 'processing' ? 'Instagram is processing the video. It will go live in a few minutes.' : 'Scheduled ✓');
+    return res;
+  }
+  function applySchedule(p, s){
+    p.schedule = { id:s.id, status:s.status === 'processing' ? 'publishing' : s.status, publish_at:s.publish_at, error:s.error, kind:s.kind };
+    if(s.status === 'published' && s.ig_media_id){ p.posted = true; p.igId = s.ig_media_id; p.permalink = s.permalink || p.permalink; }
+  }
+  async function refreshSchedules(){
+    if(!ig.token || !ig.fnUrl) return;
+    try{
+      const { data } = await api('list');
+      const byRef = new Map((data||[]).map(s => [s.client_ref, s]));
+      for(const p of posts){ const s = byRef.get(p.id); if(s){ applySchedule(p, s); await putPost(p); } }
+    }catch(e){ console.warn('schedule refresh failed', e); }
+  }
+  const fmtWhen = iso => new Date(iso).toLocaleString([], { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
+  const toLocalInput = d => { const z = new Date(d.getTime() - d.getTimezoneOffset()*60000); return z.toISOString().slice(0,16); };
+
+  // ---------- post modal: publish + live performance ----------
+  function renderPubBox(){
+    const p = current; if(!p) return;
+    const live = !!p.igId;
+    $('#postTitle').textContent = live ? 'Live post' : 'Planned post';
+    $('#postedIn').parentElement.style.display = live ? 'none' : '';
+    $('#pubBox').style.display = live ? 'none' : '';
+    $('#liveBox').style.display = live ? '' : 'none';
+    if(!live){
+      const items = mediaOf(p);
+      $('#pubCount').textContent = items.length > 1 ? `Carousel: ${items.length} items` : (items[0].type === 'VIDEO' ? 'Video' : 'Single photo');
+      $('#clearExtraBtn').style.display = p.extra?.length ? '' : 'none';
+      const s = p.schedule;
+      const pending = s && ['scheduled','publishing'].includes(s.status);
+      $('#unschedBtn').style.display = s && s.status === 'scheduled' ? '' : 'none';
+      $('#schedBtn').textContent = s && s.status === 'scheduled' ? 'Reschedule' : 'Schedule';
+      $('#schedState').textContent = !s ? 'Not scheduled. Scheduled posts go out even when your PC is off.' :
+        s.status === 'scheduled' ? `Scheduled for ${fmtWhen(s.publish_at)}` :
+        s.status === 'publishing' ? 'Publishing… (Instagram is processing it)' :
+        s.status === 'failed' ? `Failed: ${s.error || 'unknown error'}` : s.status;
+      if(!$('#whenIn').value) $('#whenIn').value = toLocalInput(s?.publish_at ? new Date(s.publish_at) : new Date(Date.now() + 86400e3));
+      $('#schedBtn').disabled = $('#postNowBtn').disabled = s?.status === 'publishing';
+      if(!pending && items[0].type === 'VIDEO' && $('#kindIn').value === 'FEED' && items.length === 1) $('#kindIn').value = 'REELS';
+    } else {
+      $('#permaLink').href = p.permalink || '#'; $('#permaLink').style.display = p.permalink ? '' : 'none';
+      renderStatLine(p); loadPostStats(p).then(() => { if(current === p) renderStatLine(p); });
+      loadComments(p);
+    }
+  }
+  function renderStatLine(p){
+    const s = p.stats || {};
+    const parts = [['♥', s.likes ?? p.likes], ['💬', s.comments ?? p.comments], ['👁', s.views], ['Reach', s.reach], ['Saves', s.saved], ['Shares', s.shares]]
+      .filter(x => x[1] !== undefined && x[1] !== null);
+    $('#statLine').innerHTML = parts.length ? parts.map(([k,v]) => `<span>${k} ${Number(v).toLocaleString()}</span>`).join('') : '<span class="muted">No stats yet</span>';
+  }
+  async function loadPostStats(p, force){
+    if(!p.igId || !ig.token) return;
+    if(!force && p.stats && Date.now() - (p.stats.at||0) < 3600e3) return;
+    const st = { at: Date.now() };
+    try{ const f = await igGet(`/${p.igId}`, { fields:'like_count,comments_count' }); st.likes = f.like_count; st.comments = f.comments_count; }catch(e){}
+    for(const metrics of ['views,reach,saved,shares,total_interactions', 'reach,saved,shares', 'reach']){
+      try{
+        const r = await igGet(`/${p.igId}/insights`, { metric: metrics });
+        for(const m of r.data || []) st[m.name] = m.values?.[0]?.value ?? m.total_value?.value;
+        break;
+      }catch(e){ /* try a smaller metric set (some don't apply to every media type) */ }
+    }
+    p.stats = st; await putPost(p);
+  }
+  async function loadComments(p){
+    const box = $('#commentList'); box.innerHTML = '<span class="muted">Loading comments…</span>';
+    try{
+      const r = await igGet(`/${p.igId}/comments`, { fields:'id,text,username,timestamp,like_count,hidden,replies{id,text,username,timestamp}', limit:'50' });
+      box.innerHTML = '';
+      if(!r.data?.length){ box.innerHTML = '<span class="muted">No comments yet</span>'; return; }
+      for(const c of r.data) box.appendChild(commentEl(c, p));
+    }catch(e){ box.innerHTML = `<span class="muted">Couldn't load comments: ${e.message}</span>`; }
+  }
+  function commentEl(c, p, isReply){
+    const d = document.createElement('div'); d.className = 'cmt' + (c.hidden ? ' hidden' : '') + (isReply ? ' rep' : '');
+    d.innerHTML = `<div><b></b><span class="t"></span></div><div class="acts"><span>${fmtWhen(c.timestamp)}</span>${isReply?'':'<a data-a="reply">Reply</a>'}<a data-a="hide">${c.hidden?'Unhide':'Hide'}</a><a data-a="del">Delete</a></div>`;
+    d.querySelector('b').textContent = c.username || ''; d.querySelector('.t').textContent = c.text || '';
+    d.querySelectorAll('a').forEach(a => a.onclick = async () => {
+      try{
+        if(a.dataset.a === 'reply'){ $('#commentIn').value = '@' + c.username + ' '; $('#commentIn').dataset.replyTo = c.id; $('#commentIn').focus(); return; }
+        if(a.dataset.a === 'hide'){ await igWrite('POST', `/${c.id}`, { hide: String(!c.hidden) }); }
+        if(a.dataset.a === 'del'){ if(!confirm('Delete this comment on Instagram?')) return; await igWrite('DELETE', `/${c.id}`); }
+        loadComments(p);
+      }catch(e){ toast(e.message); }
+    });
+    for(const r of c.replies?.data || []) d.appendChild(commentEl(r, p, true));
+    return d;
+  }
+  $('#commentSend').onclick = async () => {
+    const p = current, inp = $('#commentIn'), text = inp.value.trim(); if(!p || !text) return;
+    try{
+      if(inp.dataset.replyTo) await igWrite('POST', `/${inp.dataset.replyTo}/replies`, { message:text });
+      else await igWrite('POST', `/${p.igId}/comments`, { message:text });
+      inp.value = ''; delete inp.dataset.replyTo; loadComments(p);
+    }catch(e){ toast(e.message); }
+  };
+  $('#addExtraBtn').onclick = () => $('#extraIn').click();
+  $('#extraIn').onchange = async e => {
+    const p = current; const files = [...e.target.files]; e.target.value = ''; if(!p) return;
+    p.extra = p.extra || [];
+    for(const f of files){ if(f.type.startsWith('image/')) p.extra.push({ blob:f, type:'IMAGE' }); else if(f.type.startsWith('video/')) p.extra.push({ blob:f, type:'VIDEO' }); }
+    p.extra = p.extra.slice(0, 9); p.multi = mediaOf(p).length > 1; $('#kindIn').value = 'FEED';
+    await putPost(p); renderPubBox(); renderGrid();
+  };
+  $('#clearExtraBtn').onclick = async () => { const p = current; p.extra = []; p.multi = false; await putPost(p); renderPubBox(); renderGrid(); };
+  const pubGuard = fn => async () => {
+    const p = current; if(!p) return;
+    p.caption = $('#captionIn').value;
+    if(!ig.token){ $('#pubMsg').textContent = 'Connect Instagram first (Instagram button in the toolbar).'; return; }
+    try{ await fn(p); }catch(e){ $('#pubMsg').textContent = 'Error: ' + e.message; }
+    renderPubBox();
+  };
+  $('#schedBtn').onclick = pubGuard(async p => {
+    const when = new Date($('#whenIn').value);
+    if(isNaN(when) || when < Date.now() + 60000) throw new Error('Pick a time at least a minute from now (or use Post now)');
+    if(p.schedule?.status === 'scheduled'){
+      await api('reschedule', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ id:p.schedule.id, publish_at: when.toISOString(), caption:p.caption }) });
+      p.schedule.publish_at = when.toISOString(); await putPost(p); renderGrid(); $('#pubMsg').textContent = 'Rescheduled ✓'; return;
+    }
+    await schedulePost(p, when.toISOString());
+  });
+  $('#postNowBtn').onclick = pubGuard(async p => {
+    if(!confirm('Post this to Instagram right now?')) return;
+    if(p.schedule?.status === 'scheduled'){
+      const r = await api('publish_now', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ id:p.schedule.id }) });
+      applySchedule(p, { ...p.schedule, ...r }); await putPost(p); renderGrid(); $('#pubMsg').textContent = r.status === 'published' ? 'Posted! 🎉' : (r.error || r.status); return;
+    }
+    await schedulePost(p, null);
+  });
+  $('#unschedBtn').onclick = pubGuard(async p => {
+    await api('cancel', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ id:p.schedule.id }) });
+    p.schedule = null; await putPost(p); renderGrid(); $('#pubMsg').textContent = 'Schedule cancelled';
+  });
+  $('#bestTimeBtn').onclick = async () => {
+    const best = await bestTimes(); if(!best?.slots?.length){ $('#pubMsg').textContent = 'Not enough data for a best time yet.'; return; }
+    const { dow, hour } = best.slots[0]; const d = new Date(); d.setMinutes(0,0,0);
+    for(let i = 0; i < 8*24; i++){ d.setHours(d.getHours()+1); if(d.getDay() === dow && d.getHours() === hour && d > Date.now() + 3600e3) break; }
+    $('#whenIn').value = toLocalInput(d); $('#pubMsg').textContent = `Best slot: ${DAYS[dow]} ${hourLabel(hour)} (${best.source})`;
+  };
+
+  // ---------- stats overlay ----------
+  async function loadAllStats(){
+    const live = posts.filter(p => p.igId).slice(0, 36);
+    let n = 0; for(const p of live){ await loadPostStats(p); if(++n % 6 === 0) renderGrid(); }
+    renderGrid();
+  }
+
+  // ---------- insights ----------
+  const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const hourLabel = h => `${(h%12)||12}${h<12?'am':'pm'}`;
+  let bestCache = null;
+  async function bestTimes(){
+    if(bestCache && Date.now() - bestCache.at < 3600e3) return bestCache;
+    const grid = Array.from({ length:7 }, () => Array(24).fill(0));
+    let source = '';
+    // 1) when followers are online (Instagram reports hourly counts per day)
+    try{
+      const r = await igGet('/me/insights', { metric:'online_followers', period:'lifetime' });
+      const vals = r.data?.[0]?.values || [];
+      for(const v of vals){ const day = new Date(v.end_time).getDay(); for(const [h,c] of Object.entries(v.value || {})){
+        // Instagram reports hours in Pacific time; shift to local
+        const utcH = (Number(h) + 8) % 24; const local = (utcH - new Date().getTimezoneOffset()/60 + 48) % 24; grid[day][Math.floor(local)] += c; } }
+      if(grid.flat().some(Boolean)) source = 'when your followers are online';
+    }catch(e){}
+    // 2) fallback: which of your own posting times got the most engagement
+    if(!source){
+      const cnt = Array.from({ length:7 }, () => Array(24).fill(0));
+      for(const p of posts.filter(p => p.igId && p.added)){
+        const d = new Date(p.added); const eng = (p.stats?.likes ?? p.likes ?? 0) + 2*(p.stats?.comments ?? p.comments ?? 0) + (p.stats?.saved||0)*3;
+        for(let dh = -1; dh <= 1; dh++){ const h = (d.getHours()+dh+24)%24; grid[d.getDay()][h] += dh ? eng/2 : eng; cnt[d.getDay()][h]++; }
+      }
+      for(let a = 0; a < 7; a++) for(let b = 0; b < 24; b++) grid[a][b] = cnt[a][b] ? grid[a][b]/cnt[a][b] : 0;
+      if(grid.flat().some(Boolean)) source = 'when your past posts did best';
+    }
+    const slots = [];
+    grid.forEach((row, dow) => row.forEach((v, hour) => slots.push({ dow, hour, v })));
+    slots.sort((a,b) => b.v - a.v);
+    bestCache = { at:Date.now(), grid, slots: slots.filter(s => s.v > 0).slice(0, 5), source };
+    return bestCache;
+  }
+  async function openInsights(){
+    $('#insightsModal').classList.add('open');
+    const body = $('#insBody');
+    if(!ig.token){ body.innerHTML = 'Connect Instagram first to see insights.'; return; }
+    body.innerHTML = 'Loading…';
+    const html = [];
+    // account totals, last 30 days
+    const until = Math.floor(Date.now()/1000), since = until - 30*86400;
+    const k = {};
+    for(const m of ['views','reach','accounts_engaged','total_interactions','likes','comments','saves','shares','profile_links_taps','follows_and_unfollows']){
+      try{ const r = await igGet('/me/insights', { metric:m, period:'day', metric_type:'total_value', since:String(since), until:String(until) });
+        const v = r.data?.[0]?.total_value?.value; if(v !== undefined) k[m] = v; }catch(e){}
+    }
+    const labels = { views:'Views', reach:'Accounts reached', accounts_engaged:'Accounts engaged', total_interactions:'Interactions', likes:'Likes', comments:'Comments', saves:'Saves', shares:'Shares', profile_links_taps:'Link taps', follows_and_unfollows:'Follows' };
+    html.push(`<div class="muted">Last 30 days · ${profile.followers || 0} followers</div><div class="kpis">` +
+      (Object.keys(k).length ? Object.entries(k).map(([m,v]) => `<div class="kpi"><b>${Number(v).toLocaleString()}</b>${labels[m]}</div>`).join('') : '<div class="muted">Account insights unavailable (needs the insights permission).</div>') + '</div>');
+    // best time heatmap
+    const best = await bestTimes();
+    if(best.slots.length){
+      const max = Math.max(...best.grid.flat());
+      let h = `<h3 style="font-size:14px">Best time to post <span class="muted">(${best.source})</span></h3><div class="muted" style="margin:4px 0 8px">Top slots: ${best.slots.slice(0,3).map(s => `${DAYS[s.dow]} ${hourLabel(s.hour)}`).join(', ')}</div><div class="heat"><span></span>`;
+      for(let x = 0; x < 24; x++) h += `<span>${x%3===0?hourLabel(x):''}</span>`;
+      best.grid.forEach((row, d) => { h += `<span>${DAYS[d]}</span>` + row.map(v => `<div style="background:rgba(0,149,246,${max ? (0.08 + 0.92*v/max).toFixed(2) : 0.08})" title="${DAYS[d]} ${hourLabel(row.indexOf(v))}"></div>`).join(''); });
+      html.push(h + '</div>');
+    }
+    // audience
+    for(const [bd, title] of [['age','Ages'],['gender','Gender'],['city','Top cities'],['country','Top countries']]){
+      try{
+        const r = await igGet('/me/insights', { metric:'follower_demographics', period:'lifetime', metric_type:'total_value', breakdown:bd, timeframe:'this_month' });
+        const rows = (r.data?.[0]?.total_value?.breakdowns?.[0]?.results || []).map(x => [x.dimension_values.join(', '), x.value]).sort((a,b)=>b[1]-a[1]).slice(0, 6);
+        if(!rows.length) continue;
+        const max = rows[0][1]; const lab = v => v === 'F' ? 'Women' : v === 'M' ? 'Men' : v === 'U' ? 'Unknown' : v;
+        html.push(`<h3 style="font-size:14px;margin-top:14px">${title}</h3><div class="bars">` + rows.map(([n,v]) => `<div class="b"><span style="width:140px">${lab(n)}</span><i style="width:${Math.round(200*v/max)}px"></i><span>${v.toLocaleString()}</span></div>`).join('') + '</div>');
+      }catch(e){}
+    }
+    // top posts
+    const top = posts.filter(p => p.igId && (p.stats || p.likes !== undefined)).sort((a,b) => ((b.stats?.views ?? 0) + (b.stats?.likes ?? b.likes ?? 0)*10) - ((a.stats?.views ?? 0) + (a.stats?.likes ?? a.likes ?? 0)*10)).slice(0, 6);
+    if(top.length) html.push(`<h3 style="font-size:14px;margin-top:14px">Top posts</h3><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:4px">` +
+      top.map(p => `<div style="aspect-ratio:4/5;background:#222 center/cover url('${srcOf(p)}');position:relative"><span style="position:absolute;left:4px;bottom:4px;color:#fff;font-size:11px;font-weight:700;text-shadow:0 1px 2px #000">♥ ${(p.stats?.likes ?? p.likes ?? 0).toLocaleString()}</span></div>`).join('') + '</div>');
+    body.innerHTML = html.join('') || 'No insights available yet.';
+  }
+
+  // ---------- inbox: comments + DMs ----------
+  let inboxTab = 'comments';
+  async function openInbox(){
+    $('#inboxModal').classList.add('open');
+    const body = $('#inboxBody');
+    if(!ig.token){ body.innerHTML = 'Connect Instagram first.'; return; }
+    body.innerHTML = 'Loading…';
+    if(inboxTab === 'comments'){
+      const recent = posts.filter(p => p.igId).slice(0, 12);
+      const all = [];
+      for(const p of recent){
+        try{ const r = await igGet(`/${p.igId}/comments`, { fields:'id,text,username,timestamp,hidden,replies{id,text,username,timestamp}', limit:'25' });
+          for(const c of r.data || []) all.push({ c, p }); }catch(e){}
+      }
+      all.sort((a,b) => new Date(b.c.timestamp) - new Date(a.c.timestamp));
+      body.innerHTML = all.length ? '' : 'No recent comments.';
+      for(const { c, p } of all.slice(0, 60)){
+        const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)';
+        row.innerHTML = `<div style="flex:0 0 44px;height:55px;background:#222 center/cover url('${srcOf(p)}');cursor:pointer"></div><div style="flex:1"></div>`;
+        row.firstChild.onclick = () => { $('#inboxModal').classList.remove('open'); openPost(p.id); };
+        const holder = row.lastChild; const el = commentEl(c, p);
+        // reply inline from the inbox
+        el.querySelector('[data-a="reply"]')?.addEventListener('click', e => { e.stopImmediatePropagation(); const t = prompt(`Reply to @${c.username}`, `@${c.username} `); if(t) igWrite('POST', `/${c.id}/replies`, { message:t }).then(() => { toast('Reply posted'); openInbox(); }).catch(err => toast(err.message)); }, true);
+        holder.appendChild(el); body.appendChild(row);
+      }
+    } else {
+      try{
+        const r = await igGet('/me/conversations', { platform:'instagram', fields:'id,updated_time,participants,messages.limit(1){message,from,created_time}' });
+        body.innerHTML = r.data?.length ? '' : 'No conversations yet.';
+        for(const cv of r.data || []){
+          const other = (cv.participants?.data || []).find(u => u.username !== ig.username) || {};
+          const last = cv.messages?.data?.[0];
+          const d = document.createElement('div'); d.className = 'conv';
+          d.innerHTML = `<div style="flex:1"><b></b><div class="muted"></div></div><span class="muted">${fmtWhen(cv.updated_time)}</span>`;
+          d.querySelector('b').textContent = '@' + (other.username || 'user'); d.querySelector('.muted').textContent = last?.message || '';
+          d.onclick = () => openThread(cv.id, other);
+          body.appendChild(d);
+        }
+      }catch(e){ body.innerHTML = `Couldn't load DMs: ${e.message}<br>Turn on “Allow access to messages” in Instagram → Settings → Messages and story replies → Message controls → Connected tools, and include the messages permission.`; }
+    }
+  }
+  async function openThread(id, other){
+    const body = $('#inboxBody'); body.innerHTML = 'Loading…';
+    try{
+      const r = await igGet(`/${id}`, { fields:'messages.limit(40){message,from,created_time}' });
+      const msgs = (r.messages?.data || []).reverse();
+      body.innerHTML = `<a class="muted" style="cursor:pointer" id="backConv">← All messages</a><div style="margin:6px 0"><b></b></div><div class="msgs"></div>
+        <div style="display:flex;gap:6px"><input id="dmIn" placeholder="Message…"><button class="tb primary" id="dmSend">Send</button></div>
+        <div class="muted" style="margin-top:4px">Instagram lets you reply within 24 hours of their last message.</div>`;
+      body.querySelector('b').textContent = '@' + (other.username || 'user');
+      const box = body.querySelector('.msgs');
+      for(const m of msgs){ const e = document.createElement('div'); e.className = 'msg' + (m.from?.username === ig.username ? ' me' : ''); e.textContent = m.message || '(attachment)'; box.appendChild(e); }
+      box.scrollTop = box.scrollHeight;
+      $('#backConv').onclick = openInbox;
+      $('#dmSend').onclick = async () => {
+        const t = $('#dmIn').value.trim(); if(!t) return;
+        try{ await igWrite('POST', '/me/messages', {}, { recipient:{ id: other.id }, message:{ text:t } }); openThread(id, other); }catch(e){ toast(e.message); }
+      };
+    }catch(e){ body.innerHTML = 'Could not open conversation: ' + e.message; }
+  }
+  document.querySelectorAll('#inboxModal .seg button').forEach(b => b.onclick = () => {
+    inboxTab = b.dataset.tab; document.querySelectorAll('#inboxModal .seg button').forEach(x => x.classList.toggle('on', x === b)); openInbox(); });
+  $('#inboxBtn').onclick = openInbox; $('#inboxClose').onclick = () => $('#inboxModal').classList.remove('open');
+  $('#insightsBtn').onclick = openInsights; $('#insClose').onclick = () => $('#insightsModal').classList.remove('open');
+  $('#statsBtn').onclick = () => { settings.stats = !settings.stats; saveSettings(); applySettings(); if(settings.stats) loadAllStats(); };
+
+  setInterval(async () => {
+    if(!posts.some(p => p.schedule && ['scheduled','publishing'].includes(p.schedule.status))) return;
+    const due = posts.some(p => p.schedule && (p.schedule.status === 'publishing' || new Date(p.schedule.publish_at) <= Date.now()));
+    if(!due) return;
+    await refreshSchedules(); renderGrid(); if(current) renderPubBox();
+  }, 60000);
   // ---------- boot ----------
   (async () => {
     await openDB();
