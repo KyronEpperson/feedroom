@@ -153,6 +153,11 @@
   .msgs{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto;padding:6px 0}
   .msg{max-width:75%;padding:7px 11px;border-radius:16px;background:var(--btn);color:var(--fg);font-size:13px;align-self:flex-start}
   .msg.me{align-self:flex-end;background:var(--accent);color:#fff}
+  .storygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:4px;overflow:auto;max-height:60vh;margin-top:8px}
+  .storygrid .st{aspect-ratio:9/16;background:var(--card) center/cover no-repeat;border-radius:6px;cursor:pointer;position:relative}
+  .storygrid .st:hover{outline:2px solid var(--accent)}
+  .storygrid .st span{position:absolute;left:4px;bottom:4px;font-size:10px;color:#fff;text-shadow:0 1px 2px #000}
+  .storygrid h4{grid-column:1/-1;margin:8px 0 2px;font-size:12px;color:var(--muted)}
   @media (max-width:735px){
     header.profile{gap:18px;padding:16px}
     .avatar-wrap,.avatar{width:86px;height:86px}
@@ -327,6 +332,19 @@
   </div>
 </div>
 <input type="file" id="extraIn" accept="image/*,video/*" multiple hidden>
+<!-- new highlight -->
+<div class="modal" id="hlModal">
+  <div class="sheet small wide">
+    <div style="display:flex;align-items:center;gap:8px"><h3>New highlight</h3><button class="tb" id="hlClose" style="margin-left:auto">Close</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="tb" id="hlPhotoBtn">Choose a photo</button>
+      <button class="tb primary" id="hlStoriesBtn">Pick from your stories (Instagram export zip)</button>
+    </div>
+    <div class="muted" id="hlMsg"></div>
+    <div id="storyGrid" class="storygrid"></div>
+  </div>
+</div>
+<input type="file" id="hlZipIn" accept=".zip,application/zip" multiple hidden>
 <!-- edit profile -->
 <div class="modal" id="profileModal">
   <div class="sheet small form">
@@ -418,7 +436,7 @@
     });
     const add = document.createElement('div'); add.className='hl';
     add.innerHTML = `<div class="ring"><div>+</div></div><span>New</span>`;
-    add.onclick = () => $('#hlIn').click();
+    add.onclick = () => { $('#hlMsg').textContent=''; $('#hlModal').classList.add('open'); if(storySource) showStories(); };
     h.appendChild(add);
   }
   function badgeFor(p){
@@ -612,7 +630,7 @@
     document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.ar===settings.ar));
     document.documentElement.style.setProperty('--ar', settings.ar);
   }
-  document.addEventListener('keydown', e => { if(e.key==='Escape'){ if($('#postModal').classList.contains('open')) closePost(); $('#profileModal').classList.remove('open'); $('#importModal').classList.remove('open'); $('#insightsModal').classList.remove('open'); $('#inboxModal').classList.remove('open'); } });
+  document.addEventListener('keydown', e => { if(e.key==='Escape'){ if($('#postModal').classList.contains('open')) closePost(); $('#profileModal').classList.remove('open'); $('#importModal').classList.remove('open'); $('#insightsModal').classList.remove('open'); $('#inboxModal').classList.remove('open'); $('#hlModal').classList.remove('open'); } });
 
   // ---------- drop files anywhere ----------
   let dragDepth = 0;
@@ -720,6 +738,7 @@
       say('Reading export…');
       const idx = await indexSources(fileList, isDir);
       const jsonPaths = [...idx.keys()].filter(k => k.endsWith('.json'));
+      loadStorySource(idx).then(s => { if(s) storySource = s; }).catch(()=>{});
       const postFiles = jsonPaths.filter(k => /(^|\/)posts_\d+\.json$/.test(k));
       const reelFiles = jsonPaths.filter(k => /(^|\/)reels\.json$/.test(k));
       // newer exports (late 2026) also have media/posts.json with media nested in label_values
@@ -1313,6 +1332,51 @@
     }, 60000);
     fetch('/version', { cache:'no-store' }).then(r => r.ok ? r.text() : null).then(v => { if(v && v.length <= 40) ver = v.trim(); }).catch(()=>{});
   }
+  // ---------- highlights: pick covers from your exported stories ----------
+  let storySource = null; // { idx, list:[{uri, ts}] }
+  async function loadStorySource(idx){
+    const f = [...idx.keys()].find(k => /(^|\/)stories\.json$/.test(k) && !/archived|recently_deleted/.test(k));
+    if(!f) return null;
+    const list = firstArray(await readJSON(idx.get(f))).map(s => ({ uri: s.uri || s.media?.[0]?.uri, ts: s.creation_timestamp || s.media?.[0]?.creation_timestamp || 0 }))
+      .filter(s => s.uri).sort((a,b) => b.ts - a.ts);
+    return list.length ? { idx, list } : null;
+  }
+  function showStories(){
+    const g = $('#storyGrid'); g.innerHTML = '';
+    $('#hlMsg').textContent = `${storySource.list.length} stories. Click one to use it as the cover.`;
+    const io = new IntersectionObserver(async ents => {
+      for(const e of ents){ if(!e.isIntersecting) continue; io.unobserve(e.target);
+        const s = e.target._s; try{ const ent = findFile(storySource.idx, s.uri); if(!ent) continue;
+          const type = mimeOf(s.uri); let b = await ent.blob(type); if(type.startsWith('video/')) b = await videoFrame(b);
+          if(b){ s.thumb = b; e.target.style.backgroundImage = `url(${URL.createObjectURL(b)})`; } }catch(err){} }
+    }, { root:g, rootMargin:'200px' });
+    let month = '';
+    for(const s of storySource.list){
+      const m = s.ts ? new Date(s.ts*1000).toLocaleString([], { month:'long', year:'numeric' }) : 'Undated';
+      if(m !== month){ month = m; const h = document.createElement('h4'); h.textContent = m; g.appendChild(h); }
+      const d = document.createElement('div'); d.className = 'st'; d._s = s;
+      if(/\.(mp4|mov)$/i.test(s.uri)) d.innerHTML = '<span>▶</span>';
+      d.onclick = async () => {
+        if(!s.thumb){ const ent = findFile(storySource.idx, s.uri); const type = mimeOf(s.uri); let b = await ent.blob(type); if(type.startsWith('video/')) b = await videoFrame(b); s.thumb = b; }
+        if(!s.thumb) return toast("Couldn't read that story");
+        const t = prompt('Highlight name', 'Highlight'); if(t === null) return;
+        highlights.push({ id:uid(), title:t, blob:s.thumb }); await saveHighlights(); renderHighlights();
+        $('#hlModal').classList.remove('open'); toast('Highlight added');
+      };
+      g.appendChild(d); io.observe(d);
+    }
+  }
+  $('#hlClose').onclick = () => $('#hlModal').classList.remove('open');
+  $('#hlPhotoBtn').onclick = () => { $('#hlModal').classList.remove('open'); $('#hlIn').click(); };
+  $('#hlStoriesBtn').onclick = () => $('#hlZipIn').click();
+  $('#hlZipIn').onchange = async e => {
+    const files = [...e.target.files]; e.target.value = ''; if(!files.length) return;
+    $('#hlMsg').textContent = 'Reading export…';
+    try{ storySource = await loadStorySource(await indexSources(files, false));
+      if(!storySource){ $('#hlMsg').textContent = 'No stories found in that export (it needs Content → Stories, JSON format).'; return; }
+      showStories(); }catch(err){ $('#hlMsg').textContent = 'Could not read it: ' + err.message; }
+  };
+
   // ---------- boot ----------
   (async () => {
     await openDB();
