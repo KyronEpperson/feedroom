@@ -13,6 +13,7 @@ Instagram profile and feed planner. See how your grid will look before you post.
 - **Insights**: 30-day account totals, best time to post heatmap, audience ages/gender/cities/countries, top posts
 - **Inbox**: recent comments across posts (reply, hide, delete) and Instagram DMs
 - **Import from data download**: load your current grid + profile from Instagram's official "Download your information" export (JSON, zip or unzipped folder)
+- **Add photos from**: this device (on a phone this opens the Photos app), **Google Photos** (Picker API, reuses Cutroom's `google_client.json` from `../cutroom` or this folder), and **iCloud & photo folders** (iCloud for Windows syncs to `Pictures\iCloud Photos`; add any folder). Use the + on a tile to insert at that spot
 - Everything saves locally in your browser (IndexedDB)
 
 Note: saved data belongs to the address you open it from, so localhost and the opened-file version keep separate grids.

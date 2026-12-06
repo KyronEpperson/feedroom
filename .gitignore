@@ -1,1 +1,4 @@
 .restart
+.google_token.json
+.photo_folders.json
+google_client.json

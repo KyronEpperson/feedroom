@@ -162,6 +162,16 @@
   .storygrid .st:hover{outline:2px solid var(--accent)}
   .storygrid .st span{position:absolute;left:4px;bottom:4px;font-size:10px;color:#fff;text-shadow:0 1px 2px #000}
   .storygrid h4{grid-column:1/-1;margin:8px 0 2px;font-size:12px;color:var(--muted)}
+  .srcbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+  .srcbtn{display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+  .srcbtn:hover{border-color:var(--accent)}
+  .pickgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:4px;max-height:55vh;overflow:auto}
+  .pickgrid .pk{aspect-ratio:4/5;background:var(--card);position:relative;cursor:pointer;overflow:hidden;border-radius:4px}
+  .pickgrid .pk img,.pickgrid .pk video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+  .pickgrid .pk.sel{outline:3px solid var(--accent);outline-offset:-3px}
+  .pickgrid .pk .ck{position:absolute;top:4px;right:4px;width:20px;height:20px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.3);color:#fff;font-size:12px;line-height:16px;text-align:center}
+  .pickgrid .pk.sel .ck{background:var(--accent)}
+  .pickgrid .pk .vd{position:absolute;left:4px;bottom:4px;color:#fff;font-size:11px;text-shadow:0 1px 2px #000}
   @media (max-width:735px){
     header.profile{gap:18px;padding:16px}
     .avatar-wrap,.avatar{width:86px;height:86px}
@@ -349,6 +359,30 @@
   </div>
 </div>
 <input type="file" id="hlZipIn" accept=".zip,application/zip" multiple hidden>
+<!-- add photos: choose a source -->
+<div class="modal" id="srcModal">
+  <div class="sheet small wide">
+    <div style="display:flex;align-items:center;gap:8px"><h3>Add photos</h3><button class="tb" id="srcClose" style="margin-left:auto">Close</button></div>
+    <div class="srcbtns">
+      <button class="srcbtn" id="srcFile"><b>This device</b><span class="muted">Files, or your Photos app on a phone</span></button>
+      <button class="srcbtn" id="srcGoogle"><b>Google Photos</b><span class="muted" id="gState">Pick from your library</span></button>
+      <button class="srcbtn" id="srcLocal"><b>iCloud &amp; photo folders</b><span class="muted">Browse synced folders</span></button>
+    </div>
+    <div class="muted" id="srcMsg"></div>
+    <div id="localBox" style="display:none">
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0">
+        <select id="folderSel" class="sel" style="max-width:100%;flex:1"></select>
+        <button class="tb" id="addFolderBtn">+ Folder</button>
+      </div>
+      <div id="localGrid" class="pickgrid"></div>
+      <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+        <button class="tb" id="moreLocal">Load more</button>
+        <span class="muted" id="localCount"></span>
+        <button class="tb primary" id="addLocal" style="margin-left:auto">Add selected</button>
+      </div>
+    </div>
+  </div>
+</div>
 <!-- edit profile -->
 <div class="modal" id="profileModal">
   <div class="sheet small form">
@@ -477,7 +511,7 @@
       t.querySelector('.x').addEventListener('pointerdown', e=>e.stopPropagation());
       t.querySelectorAll('.ins').forEach(btn => {
         btn.addEventListener('pointerdown', e => e.stopPropagation());
-        btn.onclick = e => { e.stopPropagation(); insertAt = btn.classList.contains('r') ? i + 1 : i; $('#fileIn').click(); };
+        btn.onclick = e => { e.stopPropagation(); openSources(btn.classList.contains('r') ? i + 1 : i); };
       });
       t.querySelector('.x').onclick = e => { e.stopPropagation(); removePost(p.id); };
       t.addEventListener('pointerdown', e => startDrag(e, p.id, t));
@@ -619,7 +653,7 @@
     highlights.push({ id:uid(), title:t, blob:f }); saveHighlights(); renderHighlights(); e.target.value=''; };
 
   // ---------- toolbar ----------
-  $('#addBtn').onclick = () => $('#fileIn').click();
+  $('#addBtn').onclick = () => openSources(null);
   $('#fileIn').onchange = e => { const at = insertAt; insertAt = null; addFiles(e.target.files, at); e.target.value=''; };
   $('#fileIn').addEventListener('cancel', () => { insertAt = null; });
   document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
@@ -641,7 +675,7 @@
     document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.ar===settings.ar));
     document.documentElement.style.setProperty('--ar', settings.ar);
   }
-  document.addEventListener('keydown', e => { if(e.key==='Escape'){ if($('#postModal').classList.contains('open')) closePost(); $('#profileModal').classList.remove('open'); $('#importModal').classList.remove('open'); $('#insightsModal').classList.remove('open'); $('#inboxModal').classList.remove('open'); $('#hlModal').classList.remove('open'); } });
+  document.addEventListener('keydown', e => { if(e.key==='Escape'){ if($('#postModal').classList.contains('open')) closePost(); $('#profileModal').classList.remove('open'); $('#importModal').classList.remove('open'); $('#insightsModal').classList.remove('open'); $('#inboxModal').classList.remove('open'); $('#hlModal').classList.remove('open'); $('#srcModal').classList.remove('open'); } });
 
   // ---------- drop files anywhere ----------
   let dragDepth = 0;
@@ -1388,6 +1422,106 @@
       showStories(); }catch(err){ $('#hlMsg').textContent = 'Could not read it: ' + err.message; }
   };
 
+  // ---------- add photos from: computer, Google Photos, photo folders ----------
+  let srcAt = null;
+  const served = location.protocol.startsWith('http');
+  function openSources(at){
+    srcAt = at; $('#srcMsg').textContent = ''; $('#localBox').style.display = 'none';
+    $('#srcModal').classList.add('open');
+    if(served) fetch('/api/google/status').then(r => r.json()).then(s => {
+      $('#gState').textContent = !s.configured ? 'Needs google_client.json' : s.connected ? 'Connected' : 'Connect once, then pick';
+    }).catch(() => { $('#gState').textContent = 'Start Feedroom with run.bat'; });
+    else $('#gState').textContent = 'Start Feedroom with run.bat';
+  }
+  const closeSources = () => $('#srcModal').classList.remove('open');
+  $('#srcClose').onclick = closeSources;
+  $('#srcFile').onclick = () => { insertAt = srcAt; closeSources(); $('#fileIn').click(); };
+  async function addAt(files){ const at = srcAt; srcAt = null; await addFiles(files, at); }
+
+  // Google Photos: picker session in a new tab, then download what was picked
+  $('#srcGoogle').onclick = async () => {
+    const msg = s => $('#srcMsg').textContent = s;
+    if(!served){ msg('Google Photos needs the localhost version: start Feedroom with run.bat.'); return; }
+    try{
+      const st = await (await fetch('/api/google/status')).json();
+      if(!st.configured){ msg('Google Photos needs google_client.json (the same one Cutroom uses). Put it in the feedroom or cutroom folder.'); return; }
+      if(!st.connected){ sessionStorage.setItem('feedroomAfterGoogle', JSON.stringify({ at: srcAt })); location.href = '/api/google/connect'; return; }
+      const r = await fetch('/api/google/session', { method:'POST' }); const s = await r.json();
+      if(s.error){ if(s.reconnect){ location.href = '/api/google/connect'; return; } throw new Error(s.error); }
+      const tab = window.open(s.pickerUri, '_blank');
+      msg('Pick photos in the Google Photos tab, then tap Done. Waiting…');
+      const t0 = Date.now();
+      while(Date.now() - t0 < 20*60*1000){
+        await new Promise(res => setTimeout(res, 3000));
+        const p = await (await fetch('/api/google/session/' + encodeURIComponent(s.id))).json();
+        if(p.error) throw new Error(p.error);
+        if(!p.ready) continue;
+        try{ tab && tab.close(); }catch(e){}
+        const files = [];
+        for(let n = 0; n < p.items.length; n++){
+          const it = p.items[n]; msg(`Downloading ${n+1} of ${p.items.length} from Google Photos…`);
+          const b = await (await fetch(`/api/google/file?sid=${encodeURIComponent(s.id)}&id=${encodeURIComponent(it.id)}`)).blob();
+          files.push(new File([b], it.filename || ('google-' + n), { type: it.mime || b.type }));
+        }
+        closeSources(); await addAt(files); return;
+      }
+      msg('Timed out waiting for Google Photos. Try again.');
+    }catch(e){ msg('Google Photos error: ' + e.message); }
+  };
+
+  // photo folders (iCloud for Windows syncs to Pictures\iCloud Photos)
+  let localFolder = 0, localOffset = 0, localTotal = 0; const localSel = new Map();
+  $('#srcLocal').onclick = async () => {
+    if(!served){ $('#srcMsg').textContent = 'Photo folders need the localhost version: start Feedroom with run.bat.'; return; }
+    $('#localBox').style.display = ''; await loadFolders();
+  };
+  async function loadFolders(){
+    const { folders } = await (await fetch('/api/local/folders')).json();
+    const sel = $('#folderSel'); sel.innerHTML = '';
+    for(const f of folders){ const o = document.createElement('option'); o.value = f.i; o.textContent = f.path; sel.appendChild(o); }
+    const icloud = folders.find(f => /icloud/i.test(f.path));
+    $('#srcMsg').innerHTML = icloud ? '' : 'No iCloud Photos folder found. Install <b>iCloud for Windows</b> (Microsoft Store), turn on Photos, then it shows up here. Or add any folder with + Folder.';
+    localFolder = icloud ? icloud.i : (folders[0]?.i ?? 0); sel.value = localFolder;
+    localSel.clear(); $('#localGrid').innerHTML = ''; localOffset = 0;
+    if(folders.length) loadLocal();
+  }
+  async function loadLocal(){
+    const r = await (await fetch(`/api/local/list?folder=${localFolder}&offset=${localOffset}&limit=120`)).json();
+    localTotal = r.total || 0;
+    const g = $('#localGrid');
+    for(const it of r.items || []){
+      const d = document.createElement('div'); d.className = 'pk';
+      const src = `/api/local/file?folder=${localFolder}&rel=${encodeURIComponent(it.rel)}`;
+      d.innerHTML = (it.video ? `<video src="${src}#t=0.5" muted preload="metadata"></video><span class="vd">▶</span>` : `<img loading="lazy" src="${src}">`) + '<span class="ck"></span>';
+      d.onclick = () => { if(localSel.has(it.rel)){ localSel.delete(it.rel); d.classList.remove('sel'); d.querySelector('.ck').textContent=''; }
+        else { localSel.set(it.rel, it); d.classList.add('sel'); d.querySelector('.ck').textContent = localSel.size; } updLocal(); };
+      g.appendChild(d);
+    }
+    localOffset += (r.items || []).length; updLocal();
+  }
+  function updLocal(){
+    $('#localCount').textContent = `${localTotal.toLocaleString()} items · ${localSel.size} selected`;
+    $('#moreLocal').style.display = localOffset < localTotal ? '' : 'none';
+    $('#addLocal').textContent = localSel.size ? `Add ${localSel.size}` : 'Add selected';
+  }
+  $('#folderSel').onchange = () => { localFolder = Number($('#folderSel').value); localSel.clear(); $('#localGrid').innerHTML = ''; localOffset = 0; loadLocal(); };
+  $('#moreLocal').onclick = loadLocal;
+  $('#addFolderBtn').onclick = async () => {
+    const p = prompt('Folder path (e.g. C:\\Users\\you\\Pictures\\iCloud Photos\\Photos)'); if(!p) return;
+    const r = await (await fetch('/api/local/folders', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ path:p }) })).json();
+    if(r.error) return toast(r.error); loadFolders();
+  };
+  $('#addLocal').onclick = async () => {
+    if(!localSel.size) return;
+    const files = []; let n = 0;
+    for(const it of localSel.values()){
+      $('#srcMsg').textContent = `Adding ${++n} of ${localSel.size}…`;
+      const b = await (await fetch(`/api/local/file?folder=${localFolder}&rel=${encodeURIComponent(it.rel)}`)).blob();
+      files.push(new File([b], it.rel.split('/').pop(), { type: b.type }));
+    }
+    closeSources(); await addAt(files);
+  };
+
   // ---------- boot ----------
   (async () => {
     await openDB();
@@ -1403,6 +1537,13 @@
     }catch(e){ console.warn('load failed', e); }
     try{ const g = await kvGet('ig'); if(g) ig = { ...ig, ...g }; }catch(e){}
     applySettings(); renderProfile(); renderGrid(); renderIg();
+    const qs = new URLSearchParams(location.search);
+    if(qs.get('google')){
+      history.replaceState(null, '', location.pathname + location.hash);
+      const after = JSON.parse(sessionStorage.getItem('feedroomAfterGoogle') || '{}'); sessionStorage.removeItem('feedroomAfterGoogle');
+      openSources(after.at ?? null);
+      $('#srcMsg').textContent = qs.get('google') === 'connected' ? 'Google Photos connected. Click Google Photos again to pick.' : 'Google sign-in was cancelled.';
+    }
     const h = new URLSearchParams(location.hash.slice(1));
     if(h.get('ig_token') || h.get('ig_error')) history.replaceState(null, '', location.pathname + location.search);
     if(h.get('ig_token')){
